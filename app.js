@@ -1687,7 +1687,21 @@ function setupEventListeners() {
   document.getElementById('emptyAddPlaceBtn').addEventListener('click', () => openPlaceModal());
   document.getElementById('closePlaceModalBtn').addEventListener('click', () => closePlaceModal());
   const mobileBackPlaceBtn = document.getElementById('mobileBackPlacePageBtn');
-  if (mobileBackPlaceBtn) mobileBackPlaceBtn.addEventListener('click', () => closePlaceModal());
+  if (mobileBackPlaceBtn) {
+    mobileBackPlaceBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      closePlaceModal();
+    });
+  }
+
+  // Handle mobile hardware / swipe-back gesture to close the Add/Edit place page
+  window.addEventListener('popstate', () => {
+    const placeModal = document.getElementById('placeModal');
+    if (placeModal && !placeModal.classList.contains('hidden')) {
+      closePlaceModal(true);
+    }
+  });
   const cancelPlaceBtn = document.getElementById('cancelPlaceModalBtn');
   if (cancelPlaceBtn) cancelPlaceBtn.addEventListener('click', () => closePlaceModal());
 
@@ -3638,6 +3652,13 @@ function openPlaceModal(place = null) {
   if (formBody) formBody.scrollTop = 0;
   onModalOpen();
 
+  // Push history entry so phone/browser Back button closes this page cleanly
+  try {
+    if (!window.history.state || window.history.state.modal !== 'placeModal') {
+      window.history.pushState({ modal: 'placeModal' }, '');
+    }
+  } catch (e) {}
+
   // On desktop, set focus to the Google Maps Link input; on mobile, avoid popping up the URL keyboard or stealing focus from search
   if (!window.matchMedia('(max-width: 768px)').matches) {
     setTimeout(() => {
@@ -3647,9 +3668,18 @@ function openPlaceModal(place = null) {
   }
 }
 
-function closePlaceModal() {
-  document.getElementById('placeModal').classList.add('hidden');
+function closePlaceModal(fromPopState = false) {
+  const modal = document.getElementById('placeModal');
+  if (modal) modal.classList.add('hidden');
   onModalClose();
+
+  if (!fromPopState) {
+    try {
+      if (window.history.state && window.history.state.modal === 'placeModal') {
+        window.history.back();
+      }
+    } catch (e) {}
+  }
 }
 
 async function handlePlaceFormSubmit(e) {
