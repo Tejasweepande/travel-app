@@ -4139,7 +4139,7 @@
       <div>
         <div class="hero-tag">
           <i data-lucide="map-pin" style="width: 14px; height: 14px;"></i>
-          <span>Tejaswee's curated travel collection</span>
+          <span id="heroCollectionLabel">Tejaswee's curated travel collection</span>
         </div>
         <h1 class="hero-title" id="heroTitle">
           Every memorable spot, logged & ready to share.
@@ -5028,6 +5028,37 @@
         <i data-lucide="external-link" style="width: 16px; height: 16px;"></i>
         <span>Open in Google Maps</span>
       </a>
+    </div>
+  </div>
+
+  <!-- PHASE 2: NEW USER PROFILE ONBOARDING MODAL -->
+  <div id="profileOnboardingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Create your TravelPins">
+    <div class="modal-dialog" style="max-width: 26rem;">
+      <form id="profileOnboardingForm" class="modal-form">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title">Create your TravelPins</h3>
+            <p style="font-size: 0.78rem; color: var(--stone-500); margin-top: 2px;">Pick your name and shareable link handle</p>
+          </div>
+        </div>
+        <div class="modal-form-body" style="gap: 1rem;">
+          <div>
+            <label class="form-label" for="onboardingDisplayName">Display name <span class="req-star">*</span></label>
+            <input type="text" id="onboardingDisplayName" class="form-input" placeholder="e.g. Rahul" maxlength="40" required>
+          </div>
+          <div>
+            <label class="form-label" for="onboardingUsername">Username (for your link) <span class="req-star">*</span></label>
+            <input type="text" id="onboardingUsername" class="form-input" placeholder="e.g. rahul" maxlength="32" pattern="[a-z0-9][a-z0-9_-]{1,31}" autocomplete="off" required>
+            <p style="font-size: 0.72rem; color: var(--stone-500); margin-top: 0.35rem;">Lowercase letters, numbers, - or _ only. Your Instagram link will end with <strong>?u=<span id="onboardingPreviewHandle">yourname</span></strong></p>
+          </div>
+          <p id="onboardingError" class="hidden" style="font-size: 0.8rem; color: #dc2626; font-weight: 600;"></p>
+        </div>
+        <div class="modal-footer">
+          <button type="submit" id="onboardingSubmitBtn" class="btn-primary" style="width: 100%; justify-content: center;">
+            Create my TravelPins
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 

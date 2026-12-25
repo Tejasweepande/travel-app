@@ -6,13 +6,33 @@
 // Local Storage Key (v1 with new product branding)
 const STORAGE_KEY = 'travelpins_places_v1';
 
-// Supabase Cloud Sync & Owner-Only Auth Config (Public Publishable Key — safe for frontend with RLS enabled)
+// Supabase Cloud Sync & Multi-User Template Auth Config (Public Publishable Key — safe for frontend with RLS enabled)
 const SUPABASE_URL = 'https://nooosrtqcjfetdfxgmtc.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-eteEDm13J7cHW7RTkbvMA_7zrAr_d1';
+const DEFAULT_PROFILE_USERNAME = 'tejaswee';
 const OWNER_EMAIL = 'ptejaswee99@gmail.com';
 let supabaseClient = null;
 let supabaseRealtimeChannel = null;
 let currentAuthUser = null;
+let myProfile = null;      // Signed-in user's profile row { user_id, username, display_name }
+let viewedProfile = null;  // Profile currently being viewed (from ?u=..., defaults to 'tejaswee')
+
+function getRequestedUsername() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const u = (params.get('u') || '').trim().toLowerCase();
+    return /^[a-z0-9][a-z0-9_-]{1,31}$/.test(u) ? u : DEFAULT_PROFILE_USERNAME;
+  } catch {
+    return DEFAULT_PROFILE_USERNAME;
+  }
+}
+
+function updateHeroLabel() {
+  const heroLabel = document.getElementById('heroCollectionLabel');
+  if (!heroLabel) return;
+  const name = viewedProfile && viewedProfile.display_name ? viewedProfile.display_name : 'Tejaswee';
+  heroLabel.textContent = `${name}'s curated travel collection`;
+}
 
 // Category Definitions & Aesthetics (Matching reference mockup style)
 const CATEGORIES = {
@@ -252,10 +272,21 @@ const state = {
   justAddedPlaceId: null
 };
 
-// Apply owner vs view-only UI across desktop & mobile
+// Apply owner vs view-only UI across desktop & mobile (multi-user aware)
 function applyAccessModeUI() {
-  const isOwner = !state.isForcedViewOnly &&
-    Boolean(currentAuthUser && currentAuthUser.email && currentAuthUser.email.toLowerCase() === OWNER_EMAIL.toLowerCase());
+  const isOwnerOfViewedList = !state.isForcedViewOnly && Boolean(
+    currentAuthUser &&
+    viewedProfile &&
+    viewedProfile.user_id &&
+    currentAuthUser.id === viewedProfile.user_id
+  );
+  // Fallback for legacy single-owner check before viewedProfile finishes loading
+  const isLegacyOwner = !state.isForcedViewOnly && !viewedProfile && Boolean(
+    currentAuthUser &&
+    currentAuthUser.email &&
+    currentAuthUser.email.toLowerCase() === OWNER_EMAIL.toLowerCase()
+  );
+  const isOwner = isOwnerOfViewedList || isLegacyOwner;
   state.isReadOnly = !isOwner;
 
   document.body.classList.toggle('view-only-mode', state.isReadOnly);
@@ -283,22 +314,29 @@ function applyAccessModeUI() {
   if (authBtn) {
     authBtn.classList.toggle('is-owner', isOwner);
     if (isOwner) {
-      if (authLabel) authLabel.textContent = 'Owner';
+      if (authLabel) authLabel.textContent = (myProfile && myProfile.display_name) ? myProfile.display_name : 'Owner';
       if (authDot) authDot.classList.remove('hidden');
       authBtn.title = `Signed in as ${currentAuthUser.email} — tap to sign out`;
       authBtn.setAttribute('aria-label', `Signed in as ${currentAuthUser.email}`);
+    } else if (currentAuthUser && myProfile && myProfile.username) {
+      if (authLabel) authLabel.textContent = 'My list';
+      if (authDot) authDot.classList.remove('hidden');
+      authBtn.title = `Open your own TravelPins (@${myProfile.username})`;
+      authBtn.setAttribute('aria-label', 'Open my TravelPins');
     } else if (currentAuthUser && currentAuthUser.email) {
       if (authLabel) authLabel.textContent = 'Sign out';
       if (authDot) authDot.classList.add('hidden');
-      authBtn.title = `Signed in as ${currentAuthUser.email} (view-only) — tap to sign out`;
-      authBtn.setAttribute('aria-label', 'View-only account — tap to sign out');
+      authBtn.title = `Signed in as ${currentAuthUser.email} — tap to sign out`;
+      authBtn.setAttribute('aria-label', 'Signed in — tap to sign out');
     } else {
       if (authLabel) authLabel.textContent = 'Sign in';
       if (authDot) authDot.classList.add('hidden');
-      authBtn.title = 'Sign in with Google to add, edit, or delete places';
+      authBtn.title = 'Sign in with Google to create or manage your TravelPins';
       authBtn.setAttribute('aria-label', 'Sign in with Google');
     }
   }
+
+  updateHeroLabel();
 }
 
 // Global Map Instance & Markers
@@ -535,13 +573,18 @@ async function handleAuthButtonClick() {
     return;
   }
   if (currentAuthUser) {
+    // If viewing someone else's list and user has their own profile, offer jump to their own list
+    if (myProfile && viewedProfile && myProfile.user_id !== viewedProfile.user_id) {
+      window.location.href = `${window.location.origin}${window.location.pathname}?u=${encodeURIComponent(myProfile.username)}`;
+      return;
+    }
     const confirmSignOut = confirm(`Sign out from ${currentAuthUser.email}?`);
     if (!confirmSignOut) return;
     await supabaseClient.auth.signOut();
     showToast('Signed out — view-only mode enabled');
     return;
   }
-  const redirectTo = window.location.origin + window.location.pathname;
+  const redirectTo = window.location.origin + window.location.pathname + window.location.search;
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: 'google',
     options: { redirectTo }
@@ -552,13 +595,109 @@ async function handleAuthButtonClick() {
   }
 }
 
+async function fetchProfileByUsername(username) {
+  if (!supabaseClient || !username) return null;
+  const { data } = await supabaseClient
+    .from('profiles')
+    .select('user_id, username, display_name')
+    .eq('username', username.toLowerCase())
+    .maybeSingle();
+  return data || null;
+}
+
+async function fetchProfileByUserId(userId) {
+  if (!supabaseClient || !userId) return null;
+  const { data } = await supabaseClient
+    .from('profiles')
+    .select('user_id, username, display_name')
+    .eq('user_id', userId)
+    .maybeSingle();
+  return data || null;
+}
+
+function openProfileOnboardingModal() {
+  const modal = document.getElementById('profileOnboardingModal');
+  if (!modal) return;
+  const nameInp = document.getElementById('onboardingDisplayName');
+  const userInp = document.getElementById('onboardingUsername');
+  const preview = document.getElementById('onboardingPreviewHandle');
+  const errEl = document.getElementById('onboardingError');
+  if (errEl) errEl.classList.add('hidden');
+
+  const metaName = (currentAuthUser?.user_metadata?.full_name || currentAuthUser?.user_metadata?.name || '').split(' ')[0] || '';
+  if (nameInp && !nameInp.value) nameInp.value = metaName;
+  const suggested = metaName.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
+  if (userInp && !userInp.value && suggested.length >= 2) userInp.value = suggested;
+  if (preview) preview.textContent = userInp?.value || 'yourname';
+
+  if (userInp && !userInp.dataset.bound) {
+    userInp.dataset.bound = 'true';
+    userInp.addEventListener('input', () => {
+      userInp.value = userInp.value.toLowerCase().replace(/[^a-z0-9_-]/g, '');
+      if (preview) preview.textContent = userInp.value || 'yourname';
+    });
+  }
+
+  const form = document.getElementById('profileOnboardingForm');
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = 'true';
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentAuthUser || !supabaseClient) return;
+      const displayName = (document.getElementById('onboardingDisplayName')?.value || '').trim();
+      const username = (document.getElementById('onboardingUsername')?.value || '').trim().toLowerCase();
+      const errBox = document.getElementById('onboardingError');
+      const submitBtn = document.getElementById('onboardingSubmitBtn');
+      if (!displayName || !/^[a-z0-9][a-z0-9_-]{1,31}$/.test(username)) {
+        if (errBox) {
+          errBox.textContent = 'Use a valid name and lowercase handle (2–32 chars, letters/numbers/-/_).';
+          errBox.classList.remove('hidden');
+        }
+        return;
+      }
+      if (submitBtn) submitBtn.disabled = true;
+      const { data, error } = await supabaseClient
+        .from('profiles')
+        .insert({ user_id: currentAuthUser.id, username, display_name: displayName })
+        .select('user_id, username, display_name')
+        .single();
+      if (submitBtn) submitBtn.disabled = false;
+      if (error) {
+        if (errBox) {
+          errBox.textContent = error.code === '23505'
+            ? 'That username is already taken. Try another one!'
+            : (error.message || 'Could not create profile.');
+          errBox.classList.remove('hidden');
+        }
+        return;
+      }
+      myProfile = data;
+      modal.classList.add('hidden');
+      showToast(`Welcome, ${displayName}! Your TravelPins is ready.`);
+      window.location.href = `${window.location.origin}${window.location.pathname}?u=${encodeURIComponent(username)}`;
+    });
+  }
+
+  modal.classList.remove('hidden');
+}
+
 async function fetchPlacesFromSupabase(silent = true) {
   if (!supabaseClient) return;
   try {
-    const { data, error } = await supabaseClient
+    let query = supabaseClient
       .from('places')
-      .select('id, data, updated_at')
+      .select('id, data, updated_at, user_id')
       .order('updated_at', { ascending: false });
+
+    if (viewedProfile && viewedProfile.user_id) {
+      query = query.eq('user_id', viewedProfile.user_id);
+    } else if (getRequestedUsername() !== DEFAULT_PROFILE_USERNAME) {
+      state.places = [];
+      renderApp();
+      return;
+    }
+
+    const { data, error } = await query;
     if (error) {
       console.error('Supabase fetch error:', error);
       return;
@@ -582,7 +721,7 @@ async function fetchPlacesFromSupabase(silent = true) {
 }
 
 async function uploadPhotoToSupabaseStorage(dataUrl, placeId) {
-  if (!supabaseClient || state.isReadOnly || !dataUrl || !dataUrl.startsWith('data:image/')) {
+  if (!supabaseClient || state.isReadOnly || !currentAuthUser || !dataUrl || !dataUrl.startsWith('data:image/')) {
     return dataUrl;
   }
   try {
@@ -590,7 +729,7 @@ async function uploadPhotoToSupabaseStorage(dataUrl, placeId) {
     const blob = await res.blob();
     const ext = blob.type === 'image/png' ? 'png' : (blob.type === 'image/webp' ? 'webp' : 'jpg');
     const safeId = String(placeId || 'place').replace(/[^a-zA-Z0-9_-]/g, '');
-    const filePath = `${safeId}-${Date.now()}.${ext}`;
+    const filePath = `${currentAuthUser.id}/${safeId}-${Date.now()}.${ext}`;
     const { error: uploadError } = await supabaseClient.storage
       .from('place-photos')
       .upload(filePath, blob, {
@@ -610,7 +749,7 @@ async function uploadPhotoToSupabaseStorage(dataUrl, placeId) {
 }
 
 async function upsertPlaceToSupabase(placeData) {
-  if (!supabaseClient || state.isReadOnly) return;
+  if (!supabaseClient || state.isReadOnly || !currentAuthUser) return;
   try {
     // Automatically store uploaded base64 photos in Supabase Storage bucket (saves database space)
     if (placeData.photoUrl && placeData.photoUrl.startsWith('data:image/')) {
@@ -629,6 +768,7 @@ async function upsertPlaceToSupabase(placeData) {
       .from('places')
       .upsert({
         id: placeData.id,
+        user_id: currentAuthUser.id,
         data: placeData,
         updated_at: placeData.updatedAt || Date.now()
       }, { onConflict: 'id' });
@@ -679,24 +819,43 @@ async function initSupabaseSyncAndAuth() {
     }
   });
 
-  // 1. Restore existing session immediately
+  // 1. Restore existing session & load requested profile (?u=..., defaults to 'tejaswee')
   const { data: sessionData } = await supabaseClient.auth.getSession();
   currentAuthUser = sessionData && sessionData.session ? sessionData.session.user : null;
+
+  const requestedUsername = getRequestedUsername();
+  viewedProfile = await fetchProfileByUsername(requestedUsername);
+
+  if (currentAuthUser) {
+    myProfile = await fetchProfileByUserId(currentAuthUser.id);
+    if (!myProfile) {
+      openProfileOnboardingModal();
+    }
+  }
+
   applyAccessModeUI();
   renderApp();
 
   // 2. Keep UI & permissions in sync on sign-in / sign-out across tabs
-  supabaseClient.auth.onAuthStateChange((event, session) => {
+  supabaseClient.auth.onAuthStateChange(async (event, session) => {
     const prevReadOnly = state.isReadOnly;
     currentAuthUser = session ? session.user : null;
+    if (currentAuthUser) {
+      myProfile = await fetchProfileByUserId(currentAuthUser.id);
+      if (!myProfile && event === 'SIGNED_IN') {
+        openProfileOnboardingModal();
+      }
+    } else {
+      myProfile = null;
+    }
     applyAccessModeUI();
     if (prevReadOnly !== state.isReadOnly) {
       renderApp();
-      if (event === 'SIGNED_IN' && currentAuthUser) {
+      if (event === 'SIGNED_IN' && currentAuthUser && myProfile) {
         if (!state.isReadOnly) {
-          showToast(`Welcome back, Tejaswee! Edit mode unlocked.`);
+          showToast(`Welcome back, ${myProfile.display_name}! Edit mode unlocked.`);
         } else {
-          showToast(`Signed in as ${currentAuthUser.email} — view-only access.`);
+          showToast(`Signed in as ${myProfile.display_name} — viewing ${viewedProfile?.display_name || 'list'}.`);
         }
       }
     }
@@ -4292,7 +4451,12 @@ function openShareModal() {
   const webInput = document.getElementById('shareWebUrlInput');
   if (webInput) {
     const url = new URL(window.location.origin + window.location.pathname);
-    url.searchParams.set('view', 'guest');
+    url.searchParams.delete('view');
+    if (viewedProfile && viewedProfile.username) {
+      url.searchParams.set('u', viewedProfile.username);
+    } else {
+      url.searchParams.set('u', DEFAULT_PROFILE_USERNAME);
+    }
     webInput.value = url.toString();
   }
 
