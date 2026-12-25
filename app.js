@@ -884,6 +884,424 @@ async function deletePlaceFromSupabase(id) {
   }
 }
 
+// ========================================================
+// PHASE A: MAGIC IMPORT (PENDING SUGGESTIONS + GOOGLE CALENDAR)
+// ========================================================
+const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';
+let pendingSuggestions = [];
+let activePendingSuggestionId = null;
+let magicBannerDismissedForSession = false;
+
+function isCalendarConnected() {
+  try {
+    return localStorage.getItem('tp_calendar_connected') === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function setCalendarConnected(val) {
+  try {
+    if (val) localStorage.setItem('tp_calendar_connected', '1');
+    else localStorage.removeItem('tp_calendar_connected');
+  } catch (e) {}
+}
+
+function parseCalendarEventToSuggestion(ev) {
+  if (!ev || !ev.id) return null;
+  const title = (ev.summary || '').trim();
+  const location = (ev.location || '').trim();
+  const description = (ev.description || '').trim();
+  if (!title) return null;
+
+  const combined = `${title} ${location} ${description}`.toLowerCase();
+
+  // Skip obvious work/personal non-travel meetings
+  const ignorePatterns = [
+    /\b(standup|sync|sprint|retro|1:1|interview|zoom|meet\.google|teams\.microsoft|webinar|birthday|dentist|doctor|gym|workout|invoice due|bill due|reminder)\b/i
+  ];
+  const travelSignals = [
+    { re: /\b(stay at|check[- ]?in|check[- ]?out|airbnb|hotel|resort|homestay|hostel|villa|makemytrip|booking\.com|goibibo|agoda|oyo|zostel)\b/i, category: 'Hotel' },
+    { re: /\b(dinner|lunch|brunch|breakfast|reservation|table at|table for|cafe|restaurant|dineout|zomato|swiggy|eazydiner|bar|bistro)\b/i, category: 'Food place' },
+    { re: /\b(tour|museum|fort|palace|temple|ticket|klook|getyourguide|viator|bookmyshow|experience|excursion|national park|safari)\b/i, category: 'Culture' }
+  ];
+
+  let matchedCategory = null;
+  for (const sig of travelSignals) {
+    if (sig.re.test(combined)) {
+      matchedCategory = sig.category;
+      break;
+    }
+  }
+  if (!matchedCategory) {
+    if (ignorePatterns.some(p => p.test(combined))) return null;
+    return null;
+  }
+
+  // Clean common email/calendar prefixes from the place name
+  let name = title
+    .replace(/^(stay at|check[- ]?in(?:\s+at|\s*[-:])?|check[- ]?out(?:\s+from|\s*[-:])?|reservation(?:\s+at|\s*[-:])?|table(?:\s+for\s+\d+)?\s+at|dinner at|lunch at|breakfast at|brunch at|booking(?:\s+at|\s*[-:])?)\s+/i, '')
+    .replace(/\s*\([^)]*confirmed[^)]*\)\s*/i, '')
+    .trim();
+  if (!name) name = title;
+
+  // Derive city & country from location if present
+  let city = '';
+  let country = '';
+  if (location) {
+    const parts = location.split(',').map(s => s.trim()).filter(Boolean);
+    if (parts.length >= 2) {
+      country = parts[parts.length - 1];
+      city = parts[parts.length - 2].replace(/\b\d{4,6}\b/g, '').trim();
+    } else if (parts.length === 1) {
+      city = parts[0];
+    }
+  }
+
+  // Checkout / visit date (prefer end date for multi-day stays)
+  const rawEnd = ev.end?.date || ev.end?.dateTime || ev.start?.date || ev.start?.dateTime || '';
+  const eventDate = rawEnd ? rawEnd.slice(0, 10) : '';
+
+  return {
+    source: 'calendar',
+    source_event_id: String(ev.id),
+    name: name.slice(0, 80),
+    city: city.slice(0, 50),
+    country: country.slice(0, 50),
+    category: matchedCategory,
+    event_date: eventDate,
+    address: location.slice(0, 160),
+    notes: '',
+    source_label: 'From Google Calendar',
+    status: 'pending'
+  };
+}
+
+function updateMagicImportBanner() {
+  const banner = document.getElementById('magicImportBanner');
+  if (!banner) return;
+
+  // Owner-only: never show to signed-out users or visitors browsing someone else's list
+  if (state.isReadOnly || !currentAuthUser) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  const titleEl = document.getElementById('magicImportBannerTitle');
+  const subEl = document.getElementById('magicImportBannerSub');
+  const btnEl = document.getElementById('magicImportBannerBtn');
+  const calDot = document.getElementById('calStatusDot');
+  const calBtn = document.getElementById('magicImportCalendarBtn');
+
+  const connected = isCalendarConnected();
+  if (calDot) calDot.style.backgroundColor = connected ? '#10b981' : '#cbdada';
+  if (calBtn) calBtn.textContent = connected ? 'Sync now' : 'Connect';
+
+  const count = pendingSuggestions.length;
+  if (magicBannerDismissedForSession) {
+    banner.classList.add('hidden');
+    return;
+  }
+
+  if (count > 0) {
+    if (titleEl) titleEl.textContent = count === 1 ? '1 place from your recent trips' : `${count} places from your recent trips`;
+    if (subEl) subEl.textContent = 'Only visible to you · Tap to review & save';
+    if (btnEl) btnEl.textContent = 'Review';
+    banner.classList.remove('hidden');
+  } else if (!connected) {
+    if (titleEl) titleEl.textContent = 'Auto-detect stays & dining';
+    if (subEl) subEl.textContent = 'Only visible to you · Connect Google Calendar';
+    if (btnEl) btnEl.textContent = 'Connect';
+    banner.classList.remove('hidden');
+  } else {
+    banner.classList.add('hidden');
+  }
+}
+
+async function loadPendingSuggestions() {
+  if (!supabaseClient || state.isReadOnly || !currentAuthUser) {
+    pendingSuggestions = [];
+    updateMagicImportBanner();
+    return;
+  }
+  try {
+    const { data, error } = await supabaseClient
+      .from('pending_suggestions')
+      .select('id, source, source_event_id, name, city, country, category, event_date, address, notes, source_label, status')
+      .eq('user_id', currentAuthUser.id)
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
+    if (error) {
+      console.warn('Could not load pending suggestions:', error);
+      return;
+    }
+    pendingSuggestions = Array.isArray(data) ? data : [];
+    updateMagicImportBanner();
+    const modal = document.getElementById('magicImportModal');
+    if (modal && !modal.classList.contains('hidden')) {
+      renderMagicImportList();
+    }
+  } catch (e) {
+    console.warn('Pending suggestions error:', e);
+  }
+}
+
+async function connectGoogleCalendar() {
+  if (!supabaseClient) return;
+  try {
+    sessionStorage.setItem('tp_calendar_sync_requested', '1');
+  } catch (e) {}
+  const redirectTo = window.location.origin + window.location.pathname + window.location.search;
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      scopes: GOOGLE_CALENDAR_SCOPE,
+      redirectTo,
+      queryParams: { access_type: 'offline', prompt: 'consent' }
+    }
+  });
+  if (error) {
+    showToast('Could not connect Calendar: ' + (error.message || 'Check Google Cloud setup'));
+  }
+}
+
+async function syncGoogleCalendarEvents(providerToken = null) {
+  if (!supabaseClient || state.isReadOnly || !currentAuthUser) return;
+  let token = providerToken;
+  if (!token) {
+    const { data } = await supabaseClient.auth.getSession();
+    token = data?.session?.provider_token || null;
+  }
+  if (!token) {
+    // Provider token expired after previous session — prompt quick reconnect
+    connectGoogleCalendar();
+    return;
+  }
+
+  try {
+    const now = new Date();
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const params = new URLSearchParams({
+      timeMin: thirtyDaysAgo.toISOString(),
+      timeMax: now.toISOString(),
+      singleEvents: 'true',
+      orderBy: 'startTime',
+      maxResults: '100'
+    });
+    const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (res.status === 401 || res.status === 403) {
+      setCalendarConnected(false);
+      updateMagicImportBanner();
+      showToast('Calendar access needed — enable Google Calendar API or reconnect.');
+      return;
+    }
+    if (!res.ok) {
+      showToast('Calendar sync failed. Please try again.');
+      return;
+    }
+
+    setCalendarConnected(true);
+    const json = await res.json();
+    const items = Array.isArray(json.items) ? json.items : [];
+
+    // Parse & skip places already saved in the user's TravelPins
+    const existingKeys = new Set(
+      (state.places || []).map(p => `${(p.name || '').trim().toLowerCase()}|${(p.city || '').trim().toLowerCase()}`)
+    );
+    const candidates = items
+      .map(parseCalendarEventToSuggestion)
+      .filter(s => s && !existingKeys.has(`${s.name.toLowerCase()}|${(s.city || '').toLowerCase()}`))
+      .map(s => ({ ...s, user_id: currentAuthUser.id }));
+
+    if (candidates.length > 0) {
+      // ignoreDuplicates ensures previously skipped/added bookings NEVER come back
+      await supabaseClient
+        .from('pending_suggestions')
+        .upsert(candidates, { onConflict: 'user_id,source,source_event_id', ignoreDuplicates: true });
+    }
+
+    await loadPendingSuggestions();
+    if (pendingSuggestions.length > 0) {
+      showToast(`Found ${pendingSuggestions.length} place${pendingSuggestions.length === 1 ? '' : 's'} from Calendar!`);
+      openMagicImportModal();
+    } else {
+      showToast('Calendar synced — no new trips found in the last 30 days.');
+    }
+  } catch (e) {
+    console.error('Calendar sync error:', e);
+    showToast('Could not sync Google Calendar right now.');
+  }
+}
+
+function formatSuggestionDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00');
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function renderMagicImportList() {
+  const listEl = document.getElementById('magicImportList');
+  if (!listEl) return;
+  if (pendingSuggestions.length === 0) {
+    listEl.innerHTML = `
+      <div style="text-align: center; padding: 1.5rem 0.5rem; color: var(--stone-500);">
+        <p style="font-size: 0.9rem; font-weight: 700; color: var(--stone-800);">You're all caught up!</p>
+        <p style="font-size: 0.8rem; margin-top: 0.3rem;">Connect Google Calendar below to auto-detect past stays, flights &amp; dining reservations.</p>
+      </div>
+    `;
+    return;
+  }
+
+  listEl.innerHTML = pendingSuggestions.map(s => {
+    const isFood = s.category === 'Food place';
+    const dateLabel = s.event_date ? (s.category === 'Hotel' ? `Checked out ${formatSuggestionDate(s.event_date)}` : `Visited ${formatSuggestionDate(s.event_date)}`) : '';
+    const meta = [s.city ? (s.country ? `${s.city}, ${s.country}` : s.city) : s.country, dateLabel].filter(Boolean).join(' · ');
+    return `
+      <div class="magic-import-card" data-suggestion-id="${escapeHtml(s.id)}">
+        <div class="magic-import-card-top">
+          <div style="min-width: 0;">
+            <div class="magic-import-card-name">${escapeHtml(s.name)}</div>
+            <div class="magic-import-card-meta">${escapeHtml(meta || 'Recent trip')}</div>
+          </div>
+          <span class="magic-import-cat-pill ${isFood ? 'is-food' : ''}">${escapeHtml(s.category || 'Hotel')}</span>
+        </div>
+        <div class="magic-import-source-badge">📅 ${escapeHtml(s.source_label || 'From Google Calendar')}</div>
+        <div class="magic-import-card-actions">
+          <button type="button" class="btn-primary magic-add-btn" data-id="${escapeHtml(s.id)}" style="flex: 1; justify-content: center; padding: 0.52rem 0.9rem; font-size: 0.8rem;">
+            Add to TravelPins
+          </button>
+          <button type="button" class="magic-import-skip-btn magic-skip-btn" data-id="${escapeHtml(s.id)}">
+            Skip
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  listEl.querySelectorAll('.magic-add-btn').forEach(btn => {
+    btn.addEventListener('click', () => acceptPendingSuggestion(btn.dataset.id));
+  });
+  listEl.querySelectorAll('.magic-skip-btn').forEach(btn => {
+    btn.addEventListener('click', () => dismissPendingSuggestion(btn.dataset.id));
+  });
+}
+
+function openMagicImportModal() {
+  const modal = document.getElementById('magicImportModal');
+  if (!modal) return;
+  renderMagicImportList();
+  modal.classList.remove('hidden');
+  if (window.lucide) lucide.createIcons();
+}
+
+function closeMagicImportModal() {
+  const modal = document.getElementById('magicImportModal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function acceptPendingSuggestion(id) {
+  const s = pendingSuggestions.find(item => item.id === id);
+  if (!s) return;
+  activePendingSuggestionId = s.id;
+  closeMagicImportModal();
+  openPlaceModal();
+
+  // Pre-fill normal Add Place form fields so user just adds rating/notes/photo
+  const nameInp = document.getElementById('formName');
+  const cityInp = document.getElementById('formCity');
+  const countryInp = document.getElementById('formCountry');
+  const addressInp = document.getElementById('formAddress');
+  const catSel = document.getElementById('formCategory');
+  const dateInp = document.getElementById('formVisitDate');
+  const notesInp = document.getElementById('formNotes');
+
+  if (nameInp) nameInp.value = s.name || '';
+  if (cityInp) cityInp.value = s.city || '';
+  if (countryInp) countryInp.value = s.country || '';
+  if (addressInp) addressInp.value = s.address || '';
+  if (catSel && s.category) catSel.value = s.category;
+  if (dateInp && s.event_date) dateInp.value = s.event_date;
+  if (notesInp && s.notes) notesInp.value = s.notes;
+}
+
+async function dismissPendingSuggestion(id) {
+  if (!supabaseClient || !currentAuthUser) return;
+  pendingSuggestions = pendingSuggestions.filter(item => item.id !== id);
+  renderMagicImportList();
+  updateMagicImportBanner();
+  await supabaseClient
+    .from('pending_suggestions')
+    .update({ status: 'dismissed', updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', currentAuthUser.id);
+  showToast('Skipped — won’t ask again.');
+  if (pendingSuggestions.length === 0) {
+    closeMagicImportModal();
+  }
+}
+
+async function handlePendingSuggestionAfterSave() {
+  if (!activePendingSuggestionId || !supabaseClient || !currentAuthUser) return;
+  const doneId = activePendingSuggestionId;
+  activePendingSuggestionId = null;
+
+  pendingSuggestions = pendingSuggestions.filter(item => item.id !== doneId);
+  updateMagicImportBanner();
+  await supabaseClient
+    .from('pending_suggestions')
+    .update({ status: 'added', updated_at: new Date().toISOString() })
+    .eq('id', doneId)
+    .eq('user_id', currentAuthUser.id);
+
+  // If more suggestions remain, reopen the Review popup automatically; otherwise stay on main screen
+  if (pendingSuggestions.length > 0) {
+    openMagicImportModal();
+  }
+}
+
+function initMagicImportUI() {
+  const bannerBtn = document.getElementById('magicImportBannerBtn');
+  if (bannerBtn && !bannerBtn.dataset.bound) {
+    bannerBtn.dataset.bound = 'true';
+    bannerBtn.addEventListener('click', () => {
+      if (pendingSuggestions.length > 0) openMagicImportModal();
+      else if (isCalendarConnected()) syncGoogleCalendarEvents();
+      else connectGoogleCalendar();
+    });
+  }
+  const dismissX = document.getElementById('magicImportBannerDismiss');
+  if (dismissX && !dismissX.dataset.bound) {
+    dismissX.dataset.bound = 'true';
+    dismissX.addEventListener('click', () => {
+      magicBannerDismissedForSession = true;
+      updateMagicImportBanner();
+    });
+  }
+  const closeBtn = document.getElementById('closeMagicImportModalBtn');
+  if (closeBtn && !closeBtn.dataset.bound) {
+    closeBtn.dataset.bound = 'true';
+    closeBtn.addEventListener('click', closeMagicImportModal);
+  }
+  const modal = document.getElementById('magicImportModal');
+  if (modal && !modal.dataset.backdropBound) {
+    modal.dataset.backdropBound = 'true';
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) closeMagicImportModal();
+    });
+  }
+  const calBtn = document.getElementById('magicImportCalendarBtn');
+  if (calBtn && !calBtn.dataset.bound) {
+    calBtn.dataset.bound = 'true';
+    calBtn.addEventListener('click', () => {
+      if (isCalendarConnected()) syncGoogleCalendarEvents();
+      else connectGoogleCalendar();
+    });
+  }
+}
+
 async function initSupabaseSyncAndAuth() {
   const authBtn = document.getElementById('authAccountBtn');
   if (authBtn && !authBtn.dataset.bound) {
@@ -931,7 +1349,22 @@ async function initSupabaseSyncAndAuth() {
   }
 
   applyAccessModeUI();
+  initMagicImportUI();
   renderApp();
+
+  if (!state.isReadOnly && currentAuthUser) {
+    await loadPendingSuggestions();
+    let shouldSyncCal = false;
+    try {
+      if (sessionStorage.getItem('tp_calendar_sync_requested') === '1') {
+        shouldSyncCal = true;
+        sessionStorage.removeItem('tp_calendar_sync_requested');
+      }
+    } catch (e) {}
+    if (shouldSyncCal) {
+      syncGoogleCalendarEvents(sessionData?.session?.provider_token || null);
+    }
+  }
 
   // 2. Keep UI & permissions in sync on sign-in / sign-out across tabs
   supabaseClient.auth.onAuthStateChange(async (event, session) => {
@@ -944,8 +1377,13 @@ async function initSupabaseSyncAndAuth() {
       }
     } else {
       myProfile = null;
+      pendingSuggestions = [];
     }
     applyAccessModeUI();
+    updateMagicImportBanner();
+    if (!state.isReadOnly && currentAuthUser) {
+      loadPendingSuggestions();
+    }
     if (prevReadOnly !== state.isReadOnly) {
       renderApp();
       if (event === 'SIGNED_IN' && currentAuthUser && myProfile) {
@@ -4220,6 +4658,7 @@ async function handlePlaceFormSubmit(e) {
     upsertPlaceToSupabase(placeData);
     closePlaceModal();
     renderApp();
+    handlePendingSuggestionAfterSave();
   } catch (err) {
     console.error('Error saving place in handlePlaceFormSubmit:', err);
     showToast('Failed to save: ' + (err.message || 'unknown error'));
