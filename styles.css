@@ -3032,6 +3032,9 @@
       align-items: center;
       gap: 0.75rem;
     }
+    .mobile-place-back-btn {
+      display: none !important;
+    }
 
     /* ======================================================== */
     /* MOBILE UI REDESIGN (<= 768px Viewports)                  */
@@ -3789,5 +3792,120 @@
         min-width: 32px !important;
         min-height: 32px !important;
         touch-action: manipulation;
+      }
+
+      /* 8. Full-Page Add/Edit Place Experience on Mobile */
+      #placeModal.modal-backdrop {
+        padding: 0 !important;
+        background-color: var(--stone-50) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        align-items: stretch !important;
+        justify-content: stretch !important;
+      }
+
+      #placeModal .modal-dialog {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        border-radius: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        background-color: #ffffff !important;
+      }
+
+      #placeModal .modal-header {
+        padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0.75rem 0.75rem !important;
+        min-height: 56px !important;
+        border-bottom: 1px solid var(--stone-200) !important;
+        background-color: #ffffff !important;
+        justify-content: flex-start !important;
+      }
+
+      #placeModal .place-modal-header-left {
+        gap: 0.5rem !important;
+        align-items: center !important;
+      }
+
+      #placeModal .mobile-place-back-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 40px !important;
+        height: 40px !important;
+        border-radius: 50% !important;
+        color: var(--stone-800) !important;
+        background: transparent !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        margin-left: -0.25rem !important;
+        transition: background-color 0.15s ease, transform 0.15s ease !important;
+      }
+
+      #placeModal .mobile-place-back-btn:active {
+        background-color: var(--stone-100) !important;
+        transform: scale(0.94) !important;
+      }
+
+      #placeModal .place-modal-pin-icon {
+        display: none !important;
+      }
+
+      #placeModal #closePlaceModalBtn {
+        display: none !important;
+      }
+
+      #placeModal .modal-title {
+        font-size: 1.125rem !important;
+        font-weight: 700 !important;
+      }
+
+      #placeModal .modal-form-body {
+        background-color: #ffffff !important;
+        padding: 1rem 1rem 1.5rem 1rem !important;
+      }
+
+      #placeModal .modal-footer {
+        padding: 0.85rem 1rem max(1rem, env(safe-area-inset-bottom)) 1rem !important;
+        border-top: 1px solid var(--stone-200) !important;
+        background-color: #ffffff !important;
+        box-shadow: 0 -4px 16px rgba(11, 40, 44, 0.06) !important;
+      }
+
+      #placeModal .modal-footer .btn-primary {
+        width: 100% !important;
+        min-height: 48px !important;
+        justify-content: center !important;
+        font-size: 0.95rem !important;
+        font-weight: 700 !important;
+      }
+    }
+
+    /* Extra-small mobile safety (<= 360px widths) */
+    @media (max-width: 360px) {
+      .stats-grid {
+        padding: 0.55rem 0.65rem 0.55rem 0.85rem !important;
+        gap: 0.75rem !important;
+      }
+      .stat-label {
+        font-size: 0.6rem !important;
+      }
+      .mobile-photo-choice {
+        flex-direction: column !important;
+      }
+      .form-grid-2 {
+        grid-template-columns: 1fr !important;
+      }
+      .place-card {
+        gap: 0.65rem !important;
+        padding: 0.65rem 0.75rem !important;
+      }
+      .card-image-box {
+        width: 68px !important;
+        height: 68px !important;
+        min-width: 68px !important;
+        max-width: 68px !important;
       }
     }

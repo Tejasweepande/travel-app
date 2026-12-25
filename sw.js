@@ -1,5 +1,5 @@
 // TravelPins Service Worker for PWA Offline Caching & Instant Native Launch
-const CACHE_NAME = 'travelpins-v4';
+const CACHE_NAME = 'travelpins-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -11,10 +11,7 @@ const CORE_ASSETS = [
 const OPTIONAL_ICONS = [
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon.svg',
-  './icon-192.png',
-  './icon-512.png',
-  './icon.svg'
+  './icons/icon.svg'
 ];
 
 // Install: Cache shell assets & activate immediately

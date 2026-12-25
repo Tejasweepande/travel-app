@@ -1182,10 +1182,10 @@ function renderCityDropdown() {
   const cityCounts = getCityCounts();
   const sortedCities = Object.keys(cityCounts).sort();
 
-  let html = `<option value="all">All cities (${state.places.length} spots)</option>`;
+  let html = `<option value="all">All cities (${sortedCities.length})</option>`;
   sortedCities.forEach(city => {
     const isSelected = state.selectedCity.toLowerCase() === city.toLowerCase();
-    html += `<option value="${escapeHtml(city)}" ${isSelected ? 'selected' : ''}>${escapeHtml(city)} (${cityCounts[city]} spots)</option>`;
+    html += `<option value="${escapeHtml(city)}" ${isSelected ? 'selected' : ''}>${escapeHtml(city)}</option>`;
   });
 
   select.innerHTML = html;
@@ -1686,6 +1686,8 @@ function setupEventListeners() {
   if (mobileFab) mobileFab.addEventListener('click', () => openPlaceModal());
   document.getElementById('emptyAddPlaceBtn').addEventListener('click', () => openPlaceModal());
   document.getElementById('closePlaceModalBtn').addEventListener('click', () => closePlaceModal());
+  const mobileBackPlaceBtn = document.getElementById('mobileBackPlacePageBtn');
+  if (mobileBackPlaceBtn) mobileBackPlaceBtn.addEventListener('click', () => closePlaceModal());
   const cancelPlaceBtn = document.getElementById('cancelPlaceModalBtn');
   if (cancelPlaceBtn) cancelPlaceBtn.addEventListener('click', () => closePlaceModal());
 
