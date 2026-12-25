@@ -2896,6 +2896,9 @@
     .mobile-place-back-btn {
       display: none !important;
     }
+    .place-detail-page {
+      display: none !important;
+    }
 
     /* Supabase Auth & Owner-Only View Mode Controls */
     .auth-header-btn {
@@ -3810,6 +3813,204 @@
         justify-content: center !important;
         font-size: 0.95rem !important;
         font-weight: 700 !important;
+      }
+
+      /* 9. Full-Page Place Details View on Mobile */
+      .place-detail-page:not(.hidden) {
+        display: flex !important;
+        flex-direction: column !important;
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 9500 !important;
+        background-color: #ffffff !important;
+        height: 100dvh !important;
+        width: 100% !important;
+      }
+      .place-detail-header {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 0.5rem !important;
+        padding: max(0.75rem, env(safe-area-inset-top)) 1rem 0.75rem 0.75rem !important;
+        min-height: 56px !important;
+        border-bottom: 1px solid var(--stone-200) !important;
+        background-color: #ffffff !important;
+        flex-shrink: 0 !important;
+      }
+      .place-detail-header-left {
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.4rem !important;
+        min-width: 0 !important;
+      }
+      .place-detail-back-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 40px !important;
+        height: 40px !important;
+        border-radius: 50% !important;
+        color: var(--stone-800) !important;
+        background: transparent !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
+        margin-left: -0.25rem !important;
+      }
+      .place-detail-back-btn:active {
+        background-color: var(--stone-100) !important;
+      }
+      .place-detail-header-title {
+        font-size: 1.05rem !important;
+        font-weight: 700 !important;
+        color: var(--stone-900) !important;
+        white-space: nowrap !important;
+        overflow: hidden !important;
+        text-overflow: ellipsis !important;
+      }
+      .place-detail-header-actions:not(.hidden) {
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.35rem !important;
+        flex-shrink: 0 !important;
+      }
+      .place-detail-header-actions.hidden {
+        display: none !important;
+      }
+      .place-detail-icon-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: 38px !important;
+        height: 38px !important;
+        border-radius: 50% !important;
+        color: var(--stone-700) !important;
+        background-color: var(--stone-100) !important;
+        cursor: pointer !important;
+      }
+      .place-detail-icon-btn.danger {
+        color: #dc2626 !important;
+        background-color: #fef2f2 !important;
+      }
+      .place-detail-body {
+        flex: 1 !important;
+        overflow-y: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+        padding: 1rem 1rem 1.5rem 1rem !important;
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 1rem !important;
+      }
+      .place-detail-hero {
+        width: 100% !important;
+        height: 240px !important;
+        min-height: 240px !important;
+        border-radius: 1.25rem !important;
+        overflow: hidden !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background-color: var(--stone-100) !important;
+        flex-shrink: 0 !important;
+      }
+      .place-detail-hero img {
+        width: 100% !important;
+        max-width: none !important;
+        height: 100% !important;
+        object-fit: cover !important;
+        display: block !important;
+      }
+      .place-detail-title-row {
+        display: flex !important;
+        align-items: flex-start !important;
+        justify-content: space-between !important;
+        gap: 0.75rem !important;
+      }
+      .place-detail-name {
+        font-size: 1.35rem !important;
+        font-weight: 800 !important;
+        color: var(--stone-900) !important;
+        line-height: 1.25 !important;
+        letter-spacing: -0.02em !important;
+      }
+      .place-detail-rating {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 0.25rem !important;
+        padding: 0.3rem 0.65rem !important;
+        border-radius: 9999px !important;
+        background-color: #fef9c3 !important;
+        color: #854d0e !important;
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
+        flex-shrink: 0 !important;
+      }
+      .place-detail-badges {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 0.5rem !important;
+      }
+      .place-detail-location-card {
+        display: flex !important;
+        align-items: flex-start !important;
+        gap: 0.65rem !important;
+        padding: 0.85rem 1rem !important;
+        border-radius: 1rem !important;
+        background-color: var(--stone-50) !important;
+        border: 1px solid var(--stone-200) !important;
+        color: var(--stone-700) !important;
+        font-size: 0.9rem !important;
+        line-height: 1.4 !important;
+      }
+      .place-detail-notes-card {
+        padding: 0.95rem 1rem !important;
+        border-radius: 1rem !important;
+        background-color: #ffffff !important;
+        border: 1px solid var(--stone-200) !important;
+      }
+      .place-detail-notes-label {
+        font-size: 0.72rem !important;
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+        letter-spacing: 0.04em !important;
+        color: var(--stone-400) !important;
+        margin-bottom: 0.35rem !important;
+      }
+      .place-detail-notes-text {
+        font-size: 0.92rem !important;
+        color: var(--stone-700) !important;
+        line-height: 1.55 !important;
+        white-space: pre-wrap !important;
+      }
+      .place-detail-footer {
+        padding: 0.85rem 1rem max(1rem, env(safe-area-inset-bottom)) 1rem !important;
+        border-top: 1px solid var(--stone-200) !important;
+        background-color: #ffffff !important;
+        box-shadow: 0 -4px 16px rgba(11, 40, 44, 0.06) !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.65rem !important;
+        flex-shrink: 0 !important;
+      }
+      .place-detail-footer .btn-primary {
+        flex: 1 !important;
+        min-height: 48px !important;
+        justify-content: center !important;
+        font-size: 0.92rem !important;
+      }
+      .place-detail-map-btn {
+        min-height: 48px !important;
+        padding: 0 1rem !important;
+        border-radius: 9999px !important;
+        background-color: var(--brand-100) !important;
+        color: var(--brand-700) !important;
+        font-size: 0.88rem !important;
+        font-weight: 700 !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 0.4rem !important;
+        cursor: pointer !important;
+        flex-shrink: 0 !important;
       }
     }
 
@@ -4789,6 +4990,39 @@
       <button type="button" id="mobileSheetCancelBtn" class="mobile-sheet-cancel-btn">
         Cancel
       </button>
+    </div>
+  </div>
+
+  <!-- MOBILE FULL-PAGE PLACE DETAILS VIEW -->
+  <div id="placeDetailPage" class="place-detail-page hidden" role="dialog" aria-modal="true" aria-label="Place details">
+    <div class="place-detail-header">
+      <div class="place-detail-header-left">
+        <button type="button" id="placeDetailBackBtn" class="place-detail-back-btn" aria-label="Back">
+          <i data-lucide="arrow-left" style="width: 22px; height: 22px;"></i>
+        </button>
+        <span class="place-detail-header-title">Place details</span>
+      </div>
+      <div id="placeDetailOwnerActions" class="place-detail-header-actions hidden">
+        <button type="button" id="placeDetailEditBtn" class="place-detail-icon-btn" aria-label="Edit place" title="Edit place">
+          <i data-lucide="pencil" style="width: 17px; height: 17px;"></i>
+        </button>
+        <button type="button" id="placeDetailDeleteBtn" class="place-detail-icon-btn danger" aria-label="Delete place" title="Delete place">
+          <i data-lucide="trash-2" style="width: 17px; height: 17px;"></i>
+        </button>
+      </div>
+    </div>
+    <div id="placeDetailBody" class="place-detail-body">
+      <!-- Populated dynamically via app.js -->
+    </div>
+    <div class="place-detail-footer">
+      <button type="button" id="placeDetailShowOnMapBtn" class="place-detail-map-btn">
+        <i data-lucide="map" style="width: 16px; height: 16px;"></i>
+        <span>Map</span>
+      </button>
+      <a id="placeDetailGoogleMapsLink" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary">
+        <i data-lucide="external-link" style="width: 16px; height: 16px;"></i>
+        <span>Open in Google Maps</span>
+      </a>
     </div>
   </div>
 

@@ -1551,15 +1551,10 @@ function renderCards(places) {
       </div>
     `;
 
-    // Mobile Card Tap: Edit for owner, open Google Maps for view-only visitors
+    // Mobile Card Tap: Always open Place Details page first (never jump straight to Edit)
     card.addEventListener('click', (e) => {
       if (window.innerWidth <= 768 && !e.target.closest('button, a, select, input')) {
-        if (state.isReadOnly) {
-          const mapUrl = getPlaceMapUrl(place);
-          if (mapUrl) window.open(mapUrl, '_blank', 'noopener,noreferrer');
-        } else {
-          window.editPlace(place.id);
-        }
+        window.openPlaceDetailPage(place.id);
       }
     });
 
@@ -1744,13 +1739,20 @@ function setupEventListeners() {
     });
   }
 
-  // Handle mobile hardware / swipe-back gesture to close the Add/Edit place page
+  // Handle mobile hardware / swipe-back gesture to close the Add/Edit place page or Details page
   window.addEventListener('popstate', () => {
     const placeModal = document.getElementById('placeModal');
+    const detailPage = document.getElementById('placeDetailPage');
     if (placeModal && !placeModal.classList.contains('hidden')) {
       closePlaceModal(true);
+    } else if (detailPage && !detailPage.classList.contains('hidden')) {
+      window.closePlaceDetailPage(true);
     }
   });
+
+  // Mobile Place Details Page buttons
+  const detailBackBtn = document.getElementById('placeDetailBackBtn');
+  if (detailBackBtn) detailBackBtn.addEventListener('click', () => window.closePlaceDetailPage());
   const cancelPlaceBtn = document.getElementById('cancelPlaceModalBtn');
   if (cancelPlaceBtn) cancelPlaceBtn.addEventListener('click', () => closePlaceModal());
 
@@ -3983,8 +3985,150 @@ window.deletePlace = function(id) {
     state.places = state.places.filter(p => p.id !== id);
     savePlacesToStorage(true);
     deletePlaceFromSupabase(id);
+    if (typeof window.closePlaceDetailPage === 'function') {
+      const dp = document.getElementById('placeDetailPage');
+      if (dp && !dp.classList.contains('hidden')) window.closePlaceDetailPage();
+    }
     renderApp();
     showToast(`Removed "${place.name}"`);
+  }
+};
+
+// ========================================================
+// MOBILE FULL-PAGE PLACE DETAILS VIEW
+// ========================================================
+let activeDetailPlaceId = null;
+
+window.openPlaceDetailPage = function(id) {
+  const place = state.places.find(p => p.id === id);
+  const page = document.getElementById('placeDetailPage');
+  const body = document.getElementById('placeDetailBody');
+  if (!place || !page || !body) return;
+
+  activeDetailPlaceId = place.id;
+  const catKey = normalizeCategory(place.category);
+  const catMeta = CATEGORIES[catKey] || { label: catKey, icon: 'map-pin', color: '#0e5c63', bgLight: '#e8f8f5', textDark: '#0e5c63' };
+  const isVisited = place.visited !== false;
+  const stars = isVisited ? getPlaceStars(place) : null;
+  const locParts = [];
+  if (place.address) locParts.push(place.address.trim());
+  if (place.city && !locParts.some(p => p.toLowerCase().includes(place.city.trim().toLowerCase()))) {
+    locParts.push(place.city.trim());
+  }
+  if (place.country && !locParts.some(p => p.toLowerCase().includes(place.country.trim().toLowerCase()))) {
+    locParts.push(place.country.trim());
+  }
+  const fullLocation = locParts.join(', ');
+  const mapUrl = getPlaceMapUrl(place);
+
+  const heroHtml = place.photoUrl
+    ? `<div class="place-detail-hero"><img src="${escapeHtml(place.photoUrl)}" alt="${escapeHtml(place.name)}" loading="lazy"></div>`
+    : `<div class="place-detail-hero" style="background-color: ${catMeta.bgLight}; color: ${catMeta.color};"><i data-lucide="${catMeta.icon}" style="width: 56px; height: 56px; stroke-width: 1.6;"></i></div>`;
+
+  const ratingHtml = (isVisited && stars)
+    ? `<div class="place-detail-rating"><span>★</span><span>${stars}</span></div>`
+    : '';
+
+  const statusHtml = isVisited
+    ? `<span class="mobile-visited-pill"><i data-lucide="check" style="width: 13px; height: 13px;"></i>Visited${place.visitDate ? ' · ' + escapeHtml(formatVisitDate(place.visitDate)) : ''}</span>`
+    : `<span class="mobile-saw-pill"><i data-lucide="eye" style="width: 13px; height: 13px;"></i>Saw on the way</span>`;
+
+  const notesHtml = place.notes
+    ? `<div class="place-detail-notes-card">
+         <div class="place-detail-notes-label">Notes & memories</div>
+         <div class="place-detail-notes-text">${escapeHtml(place.notes)}</div>
+       </div>`
+    : '';
+
+  body.innerHTML = `
+    ${heroHtml}
+    <div class="place-detail-title-row">
+      <h2 class="place-detail-name">${escapeHtml(place.name)}</h2>
+      ${ratingHtml}
+    </div>
+    <div class="place-detail-badges">
+      <span class="mobile-cat-pill" style="background-color: ${catMeta.bgLight}; color: ${catMeta.textDark};">
+        <i data-lucide="${catMeta.icon}" style="width: 13px; height: 13px;"></i>
+        ${escapeHtml(catMeta.label)}
+      </span>
+      ${statusHtml}
+    </div>
+    ${fullLocation ? `
+      <div class="place-detail-location-card">
+        <i data-lucide="map-pin" style="width: 17px; height: 17px; color: var(--brand-600); flex-shrink: 0; margin-top: 2px;"></i>
+        <span>${escapeHtml(fullLocation)}</span>
+      </div>` : ''}
+    ${notesHtml}
+  `;
+
+  // Owner-only Edit / Delete buttons in top bar
+  const ownerActions = document.getElementById('placeDetailOwnerActions');
+  const editBtn = document.getElementById('placeDetailEditBtn');
+  const deleteBtn = document.getElementById('placeDetailDeleteBtn');
+  if (ownerActions) {
+    if (state.isReadOnly) {
+      ownerActions.classList.add('hidden');
+    } else {
+      ownerActions.classList.remove('hidden');
+      if (editBtn) editBtn.onclick = () => {
+        window.closePlaceDetailPage(true);
+        window.editPlace(place.id);
+      };
+      if (deleteBtn) deleteBtn.onclick = () => window.deletePlace(place.id);
+    }
+  }
+
+  // Footer Google Maps link & Show on Map button
+  const gmapsLink = document.getElementById('placeDetailGoogleMapsLink');
+  if (gmapsLink) {
+    gmapsLink.href = mapUrl || '#';
+    gmapsLink.style.display = mapUrl ? 'inline-flex' : 'none';
+  }
+
+  const showMapBtn = document.getElementById('placeDetailShowOnMapBtn');
+  if (showMapBtn) {
+    const hasCoords = !isNaN(parseFloat(place.lat)) && !isNaN(parseFloat(place.lng)) && parseFloat(place.lat) !== 0;
+    showMapBtn.style.display = hasCoords ? 'inline-flex' : 'none';
+    showMapBtn.onclick = () => {
+      window.closePlaceDetailPage(true);
+      if (window.updateLayoutMode) window.updateLayoutMode('map');
+      setTimeout(() => {
+        if (map) {
+          map.invalidateSize();
+          map.setView([parseFloat(place.lat), parseFloat(place.lng)], 16, { animate: true });
+        }
+      }, 150);
+    };
+  }
+
+  page.classList.remove('hidden');
+  body.scrollTop = 0;
+  document.body.classList.add('modal-open');
+  if (window.lucide) lucide.createIcons();
+
+  try {
+    if (!window.history.state || window.history.state.modal !== 'placeDetailPage') {
+      window.history.pushState({ modal: 'placeDetailPage' }, '');
+    }
+  } catch (e) {}
+};
+
+window.closePlaceDetailPage = function(fromPopState = false) {
+  const page = document.getElementById('placeDetailPage');
+  if (page) page.classList.add('hidden');
+  activeDetailPlaceId = null;
+
+  const anyModalOpen = document.querySelectorAll('.modal-backdrop:not(.hidden)').length > 0;
+  if (!anyModalOpen) {
+    document.body.classList.remove('modal-open');
+  }
+
+  if (!fromPopState) {
+    try {
+      if (window.history.state && window.history.state.modal === 'placeDetailPage') {
+        window.history.back();
+      }
+    } catch (e) {}
   }
 };
 
