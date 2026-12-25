@@ -1177,9 +1177,12 @@ function getCityCounts() {
 }
 
 function getCategoryCounts() {
-  const counts = { all: state.places.length };
+  const scopedPlaces = (state.selectedCity && state.selectedCity !== 'all')
+    ? state.places.filter(p => (p.city || '').toLowerCase() === state.selectedCity.toLowerCase())
+    : state.places;
+  const counts = { all: scopedPlaces.length };
   Object.keys(CATEGORIES).forEach(k => counts[k] = 0);
-  state.places.forEach(p => {
+  scopedPlaces.forEach(p => {
     const norm = normalizeCategory(p.category);
     if (counts[norm] !== undefined) {
       counts[norm]++;
