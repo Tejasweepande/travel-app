@@ -290,6 +290,7 @@ function applyAccessModeUI() {
   state.isReadOnly = !isOwner;
 
   document.body.classList.toggle('view-only-mode', state.isReadOnly);
+  document.body.classList.toggle('is-signed-out', !currentAuthUser);
 
   const addBtn = document.getElementById('openAddPlaceModalBtn');
   if (addBtn) addBtn.style.display = state.isReadOnly ? 'none' : '';
@@ -299,13 +300,8 @@ function applyAccessModeUI() {
 
   const viewerBadge = document.getElementById('viewerBadge');
   if (viewerBadge) {
-    if (state.isReadOnly) {
-      viewerBadge.classList.remove('hidden');
-      viewerBadge.style.display = 'inline-flex';
-    } else {
-      viewerBadge.classList.add('hidden');
-      viewerBadge.style.display = 'none';
-    }
+    viewerBadge.classList.add('hidden');
+    viewerBadge.style.display = 'none';
   }
 
   const authBtn = document.getElementById('authAccountBtn');
@@ -802,6 +798,11 @@ async function initSupabaseSyncAndAuth() {
   if (authBtn && !authBtn.dataset.bound) {
     authBtn.dataset.bound = 'true';
     authBtn.addEventListener('click', handleAuthButtonClick);
+  }
+  const createYoursBtn = document.getElementById('createYoursBtn');
+  if (createYoursBtn && !createYoursBtn.dataset.bound) {
+    createYoursBtn.dataset.bound = 'true';
+    createYoursBtn.addEventListener('click', handleAuthButtonClick);
   }
 
   if (!window.supabase || !window.supabase.createClient) {

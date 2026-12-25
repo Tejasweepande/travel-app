@@ -3077,8 +3077,15 @@
     }
     body.view-only-mode #openAddPlaceModalBtn,
     body.view-only-mode #mobileFloatingAddBtn,
-    body.view-only-mode #emptyAddPlaceBtn {
+    body.view-only-mode #emptyAddPlaceBtn,
+    #viewerBadge {
       display: none !important;
+    }
+    .create-yours-btn {
+      display: none;
+    }
+    body.is-signed-out .create-yours-btn {
+      display: inline-flex;
     }
 
     /* ======================================================== */
@@ -3219,6 +3226,9 @@
         border: 1.5px solid #ffffff !important;
       }
       #viewerBadge {
+        display: none !important;
+      }
+      .create-yours-btn {
         display: none !important;
       }
 

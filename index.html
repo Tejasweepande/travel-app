@@ -2938,8 +2938,15 @@
     }
     body.view-only-mode #openAddPlaceModalBtn,
     body.view-only-mode #mobileFloatingAddBtn,
-    body.view-only-mode #emptyAddPlaceBtn {
+    body.view-only-mode #emptyAddPlaceBtn,
+    #viewerBadge {
       display: none !important;
+    }
+    .create-yours-btn {
+      display: none;
+    }
+    body.is-signed-out .create-yours-btn {
+      display: inline-flex;
     }
     .auth-header-btn-mobile-only {
       display: none;
@@ -3080,6 +3087,9 @@
         border: 1.5px solid #ffffff !important;
       }
       #viewerBadge {
+        display: none !important;
+      }
+      .create-yours-btn {
         display: none !important;
       }
 
@@ -4112,11 +4122,19 @@
           <span>Share guide</span>
         </button>
 
-        <!-- Viewer Mode Badge (Shown only when in view-only guest mode) -->
-        <div id="viewerBadge" class="hidden" style="display: none; align-items: center; gap: 0.35rem; font-size: 0.72rem; font-weight: 600; color: var(--brand-700); background-color: var(--brand-50); border: 1px solid var(--brand-200); padding: 0.35rem 0.75rem; border-radius: 9999px;">
-          <i data-lucide="eye" style="width: 14px; height: 14px;"></i>
-          <span>View-only mode</span>
-        </div>
+        <!-- Viewer Mode Badge removed from display -->
+        <div id="viewerBadge" class="hidden" style="display: none;"></div>
+
+        <!-- Create Yours CTA (Shown only to signed-out visitors — replaces Add place slot) -->
+        <button 
+          id="createYoursBtn" 
+          type="button"
+          class="btn-primary create-yours-btn"
+          title="Sign in with Google to create your own TravelPins list"
+        >
+          <i data-lucide="plus" style="width: 16px; height: 16px;"></i>
+          <span>Create yours</span>
+        </button>
 
         <!-- Add Place Button (Hidden in view-only mode) -->
         <button 
