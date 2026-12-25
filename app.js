@@ -6,6 +6,14 @@
 // Local Storage Key (v1 with new product branding)
 const STORAGE_KEY = 'travelpins_places_v1';
 
+// Supabase Cloud Sync & Owner-Only Auth Config (Public Publishable Key — safe for frontend with RLS enabled)
+const SUPABASE_URL = 'https://nooosrtqcjfetdfxgmtc.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-eteEDm13J7cHW7RTkbvMA_7zrAr_d1';
+const OWNER_EMAIL = 'ptejaswee99@gmail.com';
+let supabaseClient = null;
+let supabaseRealtimeChannel = null;
+let currentAuthUser = null;
+
 // Category Definitions & Aesthetics (Matching reference mockup style)
 const CATEGORIES = {
   food: { label: 'Food place', emoji: '🍽️', icon: 'utensils', color: '#e76249', bgLight: '#fef1ee', textDark: '#c24128' },
@@ -239,9 +247,59 @@ const state = {
   searchQuery: '',
   sortBy: 'recent',
   viewMode: (typeof window !== 'undefined' && window.innerWidth <= 768) ? 'grid' : 'split', // 'split', 'grid', 'map'
-  isReadOnly: isGuestView,
+  isReadOnly: true, // Default to view-only until owner Google account is verified
+  isForcedViewOnly: isGuestView,
   justAddedPlaceId: null
 };
+
+// Apply owner vs view-only UI across desktop & mobile
+function applyAccessModeUI() {
+  const isOwner = !state.isForcedViewOnly &&
+    Boolean(currentAuthUser && currentAuthUser.email && currentAuthUser.email.toLowerCase() === OWNER_EMAIL.toLowerCase());
+  state.isReadOnly = !isOwner;
+
+  document.body.classList.toggle('view-only-mode', state.isReadOnly);
+
+  const addBtn = document.getElementById('openAddPlaceModalBtn');
+  if (addBtn) addBtn.style.display = state.isReadOnly ? 'none' : '';
+
+  const emptyAddBtn = document.getElementById('emptyAddPlaceBtn');
+  if (emptyAddBtn) emptyAddBtn.style.display = state.isReadOnly ? 'none' : '';
+
+  const viewerBadge = document.getElementById('viewerBadge');
+  if (viewerBadge) {
+    if (state.isReadOnly) {
+      viewerBadge.classList.remove('hidden');
+      viewerBadge.style.display = 'inline-flex';
+    } else {
+      viewerBadge.classList.add('hidden');
+      viewerBadge.style.display = 'none';
+    }
+  }
+
+  const authBtn = document.getElementById('authAccountBtn');
+  const authLabel = document.getElementById('authBtnLabel');
+  const authDot = document.getElementById('authStatusDot');
+  if (authBtn) {
+    authBtn.classList.toggle('is-owner', isOwner);
+    if (isOwner) {
+      if (authLabel) authLabel.textContent = 'Owner';
+      if (authDot) authDot.classList.remove('hidden');
+      authBtn.title = `Signed in as ${currentAuthUser.email} — tap to sign out`;
+      authBtn.setAttribute('aria-label', `Signed in as ${currentAuthUser.email}`);
+    } else if (currentAuthUser && currentAuthUser.email) {
+      if (authLabel) authLabel.textContent = 'Sign out';
+      if (authDot) authDot.classList.add('hidden');
+      authBtn.title = `Signed in as ${currentAuthUser.email} (view-only) — tap to sign out`;
+      authBtn.setAttribute('aria-label', 'View-only account — tap to sign out');
+    } else {
+      if (authLabel) authLabel.textContent = 'Sign in';
+      if (authDot) authDot.classList.add('hidden');
+      authBtn.title = 'Sign in with Google to add, edit, or delete places';
+      authBtn.setAttribute('aria-label', 'Sign in with Google');
+    }
+  }
+}
 
 // Global Map Instance & Markers
 let map = null;
@@ -255,20 +313,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Mobile iOS active state immediate response
   document.addEventListener('touchstart', () => {}, { passive: true });
 
-  // Apply view-only mode UI restrictions
-  if (state.isReadOnly) {
-    const addBtn = document.getElementById('openAddPlaceModalBtn');
-    if (addBtn) addBtn.style.display = 'none';
-
-    const viewerBadge = document.getElementById('viewerBadge');
-    if (viewerBadge) {
-      viewerBadge.classList.remove('hidden');
-      viewerBadge.style.display = 'inline-flex';
-    }
-
-    const emptyAddBtn = document.getElementById('emptyAddPlaceBtn');
-    if (emptyAddBtn) emptyAddBtn.style.display = 'none';
-  }
+  // Apply view-only mode UI restrictions (owner unlocks after Supabase session verifies)
+  applyAccessModeUI();
 
   loadPlaces();
   initMap();
@@ -280,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
   renderApp();
   initStickyHeaderFilterDocking();
   lucide.createIcons();
-  initDeviceSync();
+  initSupabaseSyncAndAuth();
 });
 
 // Helper to get or construct a Google Maps URL for any place
@@ -480,90 +526,182 @@ function updateSyncUI() {
   }
 }
 
-async function initDeviceSync() {
-  syncState.isLocal = isLocalSyncServer();
+// ========================================================
+// SUPABASE REAL-TIME AUTO-SYNC & GOOGLE OWNER AUTH
+// ========================================================
+async function handleAuthButtonClick() {
+  if (!supabaseClient) {
+    showToast('Cloud connection not ready yet. Please try again.');
+    return;
+  }
+  if (currentAuthUser) {
+    const confirmSignOut = confirm(`Sign out from ${currentAuthUser.email}?`);
+    if (!confirmSignOut) return;
+    await supabaseClient.auth.signOut();
+    showToast('Signed out — view-only mode enabled');
+    return;
+  }
+  const redirectTo = window.location.origin + window.location.pathname;
+  const { error } = await supabaseClient.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo }
+  });
+  if (error) {
+    console.error('Google Sign-In error:', error);
+    showToast('Google Sign-In error: ' + (error.message || 'Check provider setup'));
+  }
+}
 
-  // 1. Check if user opened app via a pairing link (?sync=...)
-  const urlParams = new URLSearchParams(window.location.search);
-  const syncParam = urlParams.get('sync');
-
-  if (syncParam) {
-    // Clean URL query without page reload
-    const cleanUrl = window.location.origin + window.location.pathname;
-    window.history.replaceState({}, document.title, cleanUrl);
-
-    if (syncParam !== 'local-lan') {
-      const reconstructed = syncParam.replace(/_/g, '/');
-      const targetUri = reconstructed.startsWith('http')
-        ? reconstructed
-        : `https://api.jsonstorage.net/v1/json/${reconstructed}`;
-
-      syncState.vaultUri = targetUri;
-      syncState.vaultCode = targetUri.split('/').pop().substring(0, 8).toUpperCase();
-      syncState.isLocal = false;
-      saveSyncVault();
-      showToast('✨ Paired with your travel vault! Syncing spots...');
-      await pullFromSync(false);
+async function fetchPlacesFromSupabase(silent = true) {
+  if (!supabaseClient) return;
+  try {
+    const { data, error } = await supabaseClient
+      .from('places')
+      .select('id, data, updated_at')
+      .order('updated_at', { ascending: false });
+    if (error) {
+      console.error('Supabase fetch error:', error);
+      return;
     }
-  } else {
-    // Load existing vault configuration from localStorage
-    try {
-      const saved = localStorage.getItem(SYNC_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        syncState.vaultCode = parsed.vaultCode || '';
-        syncState.vaultUri = parsed.vaultUri || '';
-        syncState.lastSynced = parsed.lastSynced || 0;
+    if (Array.isArray(data)) {
+      const remotePlaces = data
+        .map(row => row.data)
+        .filter(p => p && p.id && p.name);
+      if (JSON.stringify(remotePlaces) !== JSON.stringify(state.places)) {
+        state.places = remotePlaces;
+        savePlacesToStorage(true);
+        renderApp();
+        if (!silent) showToast('Synced latest places');
       }
-    } catch (e) {}
-  }
-
-  // 2. Initial Sync
-  if (syncState.isLocal) {
-    syncState.status = 'online';
-    await pullFromSync(true);
-    if (state.places && state.places.length > 0) {
-      triggerSyncPush(true);
+      syncState.status = 'online';
+      syncState.lastSynced = Date.now();
     }
-  } else if (syncState.vaultUri) {
-    syncState.status = 'online';
-    await pullFromSync(true);
-  } else {
-    // Auto-create cloud vault for instant out-of-the-box pairing
-    createCloudVault();
+  } catch (e) {
+    syncState.status = 'offline';
+  }
+}
+
+async function upsertPlaceToSupabase(placeData) {
+  if (!supabaseClient || state.isReadOnly) return;
+  try {
+    const { error } = await supabaseClient
+      .from('places')
+      .upsert({
+        id: placeData.id,
+        data: placeData,
+        updated_at: placeData.updatedAt || Date.now()
+      }, { onConflict: 'id' });
+    if (error) {
+      console.error('Supabase save error:', error);
+      showToast('Saved locally — cloud sync error: ' + error.message);
+    }
+  } catch (e) {
+    showToast('Saved locally — will retry when online.');
+  }
+}
+
+async function deletePlaceFromSupabase(id) {
+  if (!supabaseClient || state.isReadOnly) return;
+  try {
+    const { error } = await supabaseClient
+      .from('places')
+      .delete()
+      .eq('id', id);
+    if (error) {
+      console.error('Supabase delete error:', error);
+      showToast('Cloud delete error: ' + error.message);
+    }
+  } catch (e) {
+    showToast('Removed locally — check connection.');
+  }
+}
+
+async function initSupabaseSyncAndAuth() {
+  const authBtn = document.getElementById('authAccountBtn');
+  if (authBtn && !authBtn.dataset.bound) {
+    authBtn.dataset.bound = 'true';
+    authBtn.addEventListener('click', handleAuthButtonClick);
   }
 
-  updateSyncUI();
+  if (!window.supabase || !window.supabase.createClient) {
+    console.warn('Supabase SDK not loaded — falling back to local view.');
+    applyAccessModeUI();
+    renderApp();
+    return;
+  }
 
-  // 3. Setup background polling loop (every 4 seconds)
-  if (syncPollInterval) clearInterval(syncPollInterval);
-  syncPollInterval = setInterval(() => {
-    pullFromSync(true);
-  }, 4000);
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  });
 
-  // 4. Setup instant sync on visibility change (switching back to tab or unlocking mobile)
+  // 1. Restore existing session immediately
+  const { data: sessionData } = await supabaseClient.auth.getSession();
+  currentAuthUser = sessionData && sessionData.session ? sessionData.session.user : null;
+  applyAccessModeUI();
+  renderApp();
+
+  // 2. Keep UI & permissions in sync on sign-in / sign-out across tabs
+  supabaseClient.auth.onAuthStateChange((event, session) => {
+    const prevReadOnly = state.isReadOnly;
+    currentAuthUser = session ? session.user : null;
+    applyAccessModeUI();
+    if (prevReadOnly !== state.isReadOnly) {
+      renderApp();
+      if (event === 'SIGNED_IN' && currentAuthUser) {
+        if (!state.isReadOnly) {
+          showToast(`Welcome back, Tejaswee! Edit mode unlocked.`);
+        } else {
+          showToast(`Signed in as ${currentAuthUser.email} — view-only access.`);
+        }
+      }
+    }
+  });
+
+  // 3. Load live shared places immediately for everyone (owner & view-only visitors)
+  await fetchPlacesFromSupabase(true);
+
+  // 4. Subscribe to real-time updates (any add/edit/delete reflects instantly on all devices)
+  if (supabaseRealtimeChannel) {
+    supabaseClient.removeChannel(supabaseRealtimeChannel);
+  }
+  supabaseRealtimeChannel = supabaseClient
+    .channel('public:places')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'places' }, () => {
+      fetchPlacesFromSupabase(true);
+    })
+    .subscribe();
+
+  // 5. Refresh automatically when returning to the app on mobile or coming back online
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
-      pullFromSync(true);
+      fetchPlacesFromSupabase(true);
     }
   });
-
   window.addEventListener('online', () => {
-    showToast('🌐 Network reconnected. Syncing spots...');
-    triggerSyncPush(true);
-    pullFromSync(true);
+    fetchPlacesFromSupabase(false);
   });
 }
 
-function saveSyncVault() {
-  try {
-    localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify({
-      vaultCode: syncState.vaultCode,
-      vaultUri: syncState.vaultUri,
-      lastSynced: syncState.lastSynced
-    }));
-  } catch (e) {}
+function triggerSyncPush() {
+  // Handled directly per-place by upsertPlaceToSupabase / deletePlaceFromSupabase
 }
+
+async function pullFromSync(silent = true) {
+  await fetchPlacesFromSupabase(silent);
+}
+
+// ========================================================
+// LEGACY SYNC STUBS (kept harmless for compatibility)
+// ========================================================
+async function initDeviceSync() {
+  await initSupabaseSyncAndAuth();
+}
+
+function saveSyncVault() {}
 
 async function createCloudVault() {
   const code = 'TRV-' + Math.random().toString(36).substring(2, 6).toUpperCase();
@@ -597,101 +735,7 @@ async function createCloudVault() {
   }
 }
 
-function triggerSyncPush(immediate = false) {
-  if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
-  if (immediate) {
-    pushToSync();
-  } else {
-    syncDebounceTimer = setTimeout(pushToSync, 400);
-  }
-}
-
-async function pushToSync() {
-  syncState.status = 'syncing';
-  updateSyncUI();
-
-  const nowMs = Date.now();
-  const payload = {
-    places: state.places,
-    updatedAt: nowMs
-  };
-
-  try {
-    if (syncState.isLocal) {
-      const res = await fetch('/api/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (res.ok) {
-        syncState.lastSynced = nowMs;
-        syncState.status = 'online';
-      } else {
-        syncState.status = 'offline';
-      }
-    } else if (syncState.vaultUri) {
-      const res = await fetch(syncState.vaultUri, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (res.ok) {
-        syncState.lastSynced = nowMs;
-        syncState.status = 'online';
-        saveSyncVault();
-      } else {
-        syncState.status = 'offline';
-      }
-    } else {
-      await createCloudVault();
-    }
-  } catch (e) {
-    syncState.status = 'offline';
-  }
-  updateSyncUI();
-}
-
-async function pullFromSync(silent = true) {
-  const fetchUrl = syncState.isLocal ? '/api/sync' : syncState.vaultUri;
-  if (!fetchUrl) return;
-
-  try {
-    const res = await fetch(fetchUrl, {
-      cache: 'no-store',
-      headers: { 'Cache-Control': 'no-cache' }
-    });
-
-    if (res.ok) {
-      const remote = await res.json();
-      if (remote && Array.isArray(remote.places)) {
-        const remoteUpdated = remote.updatedAt || 0;
-
-        if (remoteUpdated > (syncState.lastSynced + 500) && remote.places.length > 0) {
-          const currentJson = JSON.stringify(state.places);
-          const remoteJson = JSON.stringify(remote.places);
-
-          if (currentJson !== remoteJson) {
-            state.places = remote.places;
-            savePlacesToStorage(true);
-            renderApp();
-            syncState.lastSynced = remoteUpdated;
-            saveSyncVault();
-            if (!silent) {
-              showToast('☁️ Synced updates from your other device!');
-            }
-          }
-        }
-        syncState.status = 'online';
-      }
-    }
-  } catch (e) {
-    if (!silent) {
-      showToast('Could not reach sync server. Will retry automatically.');
-    }
-    syncState.status = 'offline';
-  }
-  updateSyncUI();
-}
+// Legacy jsonstorage.net sync functions removed — replaced by Supabase real-time sync above.
 
 function openSyncModal() {
   const modal = document.getElementById('syncModal');
@@ -1507,10 +1551,15 @@ function renderCards(places) {
       </div>
     `;
 
-    // Mobile Card Tap: Open place modal for editing/viewing
+    // Mobile Card Tap: Edit for owner, open Google Maps for view-only visitors
     card.addEventListener('click', (e) => {
       if (window.innerWidth <= 768 && !e.target.closest('button, a, select, input')) {
-        window.editPlace(place.id);
+        if (state.isReadOnly) {
+          const mapUrl = getPlaceMapUrl(place);
+          if (mapUrl) window.open(mapUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          window.editPlace(place.id);
+        }
       }
     });
 
@@ -1982,7 +2031,9 @@ function setupEventListeners() {
       if (place) {
         place.photoUrl = dataUrl;
         place.photoSource = 'manual';
-        savePlacesToStorage();
+        place.updatedAt = Date.now();
+        savePlacesToStorage(true);
+        upsertPlaceToSupabase(place);
         renderApp();
         if (navigator.vibrate) {
           try { navigator.vibrate([20]); } catch (e) {}
@@ -3808,7 +3859,8 @@ async function handlePlaceFormSubmit(e) {
       showToast('Saved new place');
     }
 
-    savePlacesToStorage();
+    savePlacesToStorage(true);
+    upsertPlaceToSupabase(placeData);
     closePlaceModal();
     renderApp();
   } catch (err) {
@@ -3856,8 +3908,14 @@ window.editPlaceWithVisited = function(id, isVisited) {
 window.quickToggleSawOnWay = function(id) {
   const place = state.places.find(p => p.id === id);
   if (!place) return;
+  if (state.isReadOnly) {
+    showToast('View-only mode — sign in as owner to edit.');
+    return;
+  }
   place.visited = false;
-  savePlacesToStorage();
+  place.updatedAt = Date.now();
+  savePlacesToStorage(true);
+  upsertPlaceToSupabase(place);
   renderApp();
   showToast(`Marked "${place.name}" as saw on the way`);
 };
@@ -3914,12 +3972,17 @@ window.quickChangePhoto = function(placeId) {
 };
 
 window.deletePlace = function(id) {
+  if (state.isReadOnly) {
+    showToast('View-only mode — sign in as owner to delete.');
+    return;
+  }
   const place = state.places.find(p => p.id === id);
   if (!place) return;
 
   if (confirm(`Are you sure you want to remove "${place.name}" from your collection?`)) {
     state.places = state.places.filter(p => p.id !== id);
-    savePlacesToStorage();
+    savePlacesToStorage(true);
+    deletePlaceFromSupabase(id);
     renderApp();
     showToast(`Removed "${place.name}"`);
   }
