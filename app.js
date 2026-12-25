@@ -614,11 +614,55 @@ async function fetchProfileByUserId(userId) {
 function openProfileOnboardingModal() {
   const modal = document.getElementById('profileOnboardingModal');
   if (!modal) return;
+  const confirmStep = document.getElementById('onboardingConfirmStep');
+  const form = document.getElementById('profileOnboardingForm');
+  const emailEl = document.getElementById('onboardingUserEmail');
   const nameInp = document.getElementById('onboardingDisplayName');
   const userInp = document.getElementById('onboardingUsername');
   const preview = document.getElementById('onboardingPreviewHandle');
   const errEl = document.getElementById('onboardingError');
   if (errEl) errEl.classList.add('hidden');
+  if (emailEl) emailEl.textContent = currentAuthUser?.email || 'this Google account';
+
+  // Always start on the confirmation step so new users explicitly opt in
+  if (confirmStep) confirmStep.classList.remove('hidden');
+  if (form) form.classList.add('hidden');
+
+  const startCreateBtn = document.getElementById('onboardingStartCreateBtn');
+  if (startCreateBtn && !startCreateBtn.dataset.bound) {
+    startCreateBtn.dataset.bound = 'true';
+    startCreateBtn.addEventListener('click', () => {
+      if (confirmStep) confirmStep.classList.add('hidden');
+      if (form) form.classList.remove('hidden');
+      if (nameInp) nameInp.focus();
+    });
+  }
+
+  const signOutAndDismiss = async () => {
+    modal.classList.add('hidden');
+    if (supabaseClient) {
+      await supabaseClient.auth.signOut();
+    }
+    currentAuthUser = null;
+    myProfile = null;
+    applyAccessModeUI();
+    showToast('No problem — continuing to browse.');
+  };
+
+  const cancelBrowseBtn = document.getElementById('onboardingCancelBrowseBtn');
+  if (cancelBrowseBtn && !cancelBrowseBtn.dataset.bound) {
+    cancelBrowseBtn.dataset.bound = 'true';
+    cancelBrowseBtn.addEventListener('click', signOutAndDismiss);
+  }
+
+  const backToConfirmBtn = document.getElementById('onboardingBackToConfirmBtn');
+  if (backToConfirmBtn && !backToConfirmBtn.dataset.bound) {
+    backToConfirmBtn.dataset.bound = 'true';
+    backToConfirmBtn.addEventListener('click', () => {
+      if (form) form.classList.add('hidden');
+      if (confirmStep) confirmStep.classList.remove('hidden');
+    });
+  }
 
   const metaName = (currentAuthUser?.user_metadata?.full_name || currentAuthUser?.user_metadata?.name || '').split(' ')[0] || '';
   if (nameInp && !nameInp.value) nameInp.value = metaName;
@@ -634,7 +678,6 @@ function openProfileOnboardingModal() {
     });
   }
 
-  const form = document.getElementById('profileOnboardingForm');
   if (form && !form.dataset.bound) {
     form.dataset.bound = 'true';
     form.addEventListener('submit', async (e) => {

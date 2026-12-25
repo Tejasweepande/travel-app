@@ -2948,6 +2948,44 @@
     body.is-signed-out .create-yours-btn {
       display: inline-flex;
     }
+    @media (min-width: 769px) {
+      body.is-signed-out #authAccountBtn {
+        background-color: transparent;
+        border: none;
+        padding: 0.45rem 0.5rem;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: var(--stone-500);
+        box-shadow: none;
+      }
+      body.is-signed-out #authAccountBtn:hover {
+        background-color: transparent;
+        border: none;
+        color: var(--brand-700);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      body.is-signed-out #authAccountBtn #authBtnIcon,
+      body.is-signed-out #authAccountBtn svg {
+        display: none;
+      }
+    }
+    .onboarding-cancel-btn {
+      width: 100%;
+      padding: 0.55rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--stone-500);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    .onboarding-cancel-btn:hover {
+      color: var(--stone-800);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
     .auth-header-btn-mobile-only {
       display: none;
     }
@@ -5052,7 +5090,31 @@
   <!-- PHASE 2: NEW USER PROFILE ONBOARDING MODAL -->
   <div id="profileOnboardingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Create your TravelPins">
     <div class="modal-dialog" style="max-width: 26rem;">
-      <form id="profileOnboardingForm" class="modal-form">
+      <!-- Step 1: Confirm new account creation -->
+      <div id="onboardingConfirmStep" class="modal-form">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title">No account found</h3>
+            <p style="font-size: 0.78rem; color: var(--stone-500); margin-top: 2px;">This Google account doesn’t have a TravelPins yet</p>
+          </div>
+        </div>
+        <div class="modal-form-body" style="gap: 0.75rem;">
+          <p style="font-size: 0.88rem; color: var(--stone-700); line-height: 1.55;">
+            No TravelPins account found for <strong id="onboardingUserEmail">your email</strong>. Would you like to create your own?
+          </p>
+        </div>
+        <div class="modal-footer" style="flex-direction: column; gap: 0.5rem;">
+          <button type="button" id="onboardingStartCreateBtn" class="btn-primary" style="width: 100%; justify-content: center;">
+            Create my TravelPins
+          </button>
+          <button type="button" id="onboardingCancelBrowseBtn" class="onboarding-cancel-btn">
+            No thanks, just browse
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2: Pick display name & username -->
+      <form id="profileOnboardingForm" class="modal-form hidden">
         <div class="modal-header">
           <div>
             <h3 class="modal-title">Create your TravelPins</h3>
@@ -5071,9 +5133,12 @@
           </div>
           <p id="onboardingError" class="hidden" style="font-size: 0.8rem; color: #dc2626; font-weight: 600;"></p>
         </div>
-        <div class="modal-footer">
+        <div class="modal-footer" style="flex-direction: column; gap: 0.5rem;">
           <button type="submit" id="onboardingSubmitBtn" class="btn-primary" style="width: 100%; justify-content: center;">
             Create my TravelPins
+          </button>
+          <button type="button" id="onboardingBackToConfirmBtn" class="onboarding-cancel-btn">
+            Cancel
           </button>
         </div>
       </form>

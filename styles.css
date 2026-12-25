@@ -3087,6 +3087,44 @@
     body.is-signed-out .create-yours-btn {
       display: inline-flex;
     }
+    @media (min-width: 769px) {
+      body.is-signed-out #authAccountBtn {
+        background-color: transparent;
+        border: none;
+        padding: 0.45rem 0.5rem;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: var(--stone-500);
+        box-shadow: none;
+      }
+      body.is-signed-out #authAccountBtn:hover {
+        background-color: transparent;
+        border: none;
+        color: var(--brand-700);
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      body.is-signed-out #authAccountBtn #authBtnIcon,
+      body.is-signed-out #authAccountBtn svg {
+        display: none;
+      }
+    }
+    .onboarding-cancel-btn {
+      width: 100%;
+      padding: 0.55rem;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--stone-500);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: color 0.15s ease;
+    }
+    .onboarding-cancel-btn:hover {
+      color: var(--stone-800);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
 
     /* ======================================================== */
     /* MOBILE UI REDESIGN (<= 768px Viewports)                  */
