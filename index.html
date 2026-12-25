@@ -2990,6 +2990,10 @@
       display: none;
     }
 
+    .mobile-floating-create-btn {
+      display: none !important;
+    }
+
     @media (max-width: 768px) {
       html, body {
         overflow-x: hidden !important;
@@ -3129,6 +3133,34 @@
       }
       .create-yours-btn {
         display: none !important;
+      }
+
+      body.is-signed-out .mobile-floating-create-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.45rem !important;
+        position: fixed !important;
+        bottom: 1.5rem !important;
+        right: 1.25rem !important;
+        height: 48px !important;
+        padding: 0 1.15rem !important;
+        border-radius: 9999px !important;
+        background-color: var(--brand-600) !important;
+        color: #ffffff !important;
+        font-size: 0.85rem !important;
+        font-weight: 700 !important;
+        white-space: nowrap !important;
+        box-shadow: 0 8px 24px -2px rgba(14, 92, 99, 0.4), 0 3px 8px -1px rgba(11, 40, 44, 0.2) !important;
+        border: none !important;
+        z-index: 9999 !important;
+        cursor: pointer !important;
+        transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.15s ease !important;
+      }
+
+      body.is-signed-out .mobile-floating-create-btn:active {
+        transform: scale(0.95) !important;
+        background-color: var(--brand-700) !important;
       }
 
       /* 2. Floating Action Button for Add Place */
@@ -4163,7 +4195,7 @@
         <!-- Viewer Mode Badge removed from display -->
         <div id="viewerBadge" class="hidden" style="display: none;"></div>
 
-        <!-- Create Yours CTA (Shown only to signed-out visitors — replaces Add place slot) -->
+        <!-- Create Mine CTA (Shown only to signed-out visitors — replaces Add place slot) -->
         <button 
           id="createYoursBtn" 
           type="button"
@@ -4171,7 +4203,7 @@
           title="Sign in with Google to create your own TravelPins list"
         >
           <i data-lucide="plus" style="width: 16px; height: 16px;"></i>
-          <span>Create yours</span>
+          <span>Create mine</span>
         </button>
 
         <!-- Add Place Button (Hidden in view-only mode) -->
@@ -4392,6 +4424,12 @@
   <!-- Mobile Floating Action Button (Add Place) -->
   <button id="mobileFloatingAddBtn" class="mobile-floating-add-btn" aria-label="Add place" title="Add place">
     <i data-lucide="plus" style="width: 26px; height: 26px;"></i>
+  </button>
+
+  <!-- Mobile Floating CTA (Create mine — shown only to signed-out visitors) -->
+  <button id="mobileCreateYoursFab" type="button" class="mobile-floating-create-btn" aria-label="Create my TravelPins" title="Create your own TravelPins">
+    <i data-lucide="plus" style="width: 18px; height: 18px;"></i>
+    <span>Create mine</span>
   </button>
 
   <!-- FOOTER -->

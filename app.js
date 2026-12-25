@@ -859,6 +859,11 @@ async function initSupabaseSyncAndAuth() {
     createYoursBtn.dataset.bound = 'true';
     createYoursBtn.addEventListener('click', () => handleAuthButtonClick('create'));
   }
+  const mobileCreateYoursFab = document.getElementById('mobileCreateYoursFab');
+  if (mobileCreateYoursFab && !mobileCreateYoursFab.dataset.bound) {
+    mobileCreateYoursFab.dataset.bound = 'true';
+    mobileCreateYoursFab.addEventListener('click', () => handleAuthButtonClick('create'));
+  }
 
   if (!window.supabase || !window.supabase.createClient) {
     console.warn('Supabase SDK not loaded — falling back to local view.');
