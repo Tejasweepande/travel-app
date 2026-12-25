@@ -5167,7 +5167,7 @@
           <div>
             <label class="form-label" for="onboardingUsername">Username (for your link) <span class="req-star">*</span></label>
             <input type="text" id="onboardingUsername" class="form-input" placeholder="e.g. rahul" maxlength="32" pattern="[a-z0-9][a-z0-9_-]{1,31}" autocomplete="off" required>
-            <p style="font-size: 0.72rem; color: var(--stone-500); margin-top: 0.35rem;">Lowercase letters, numbers, - or _ only. Your Instagram link will end with <strong>?u=<span id="onboardingPreviewHandle">yourname</span></strong></p>
+            <p style="font-size: 0.72rem; color: var(--stone-500); margin-top: 0.35rem;">Lowercase letters, numbers, - or _ only. Your share link will end with <strong>?u=<span id="onboardingPreviewHandle">yourname</span></strong></p>
           </div>
           <p id="onboardingError" class="hidden" style="font-size: 0.8rem; color: #dc2626; font-weight: 600;"></p>
         </div>
@@ -5180,6 +5180,33 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- SIGN OUT CONFIRMATION MODAL -->
+  <div id="signOutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Sign out">
+    <div class="modal-dialog" style="max-width: 24rem;">
+      <div class="modal-form">
+        <div class="modal-header">
+          <div>
+            <h3 class="modal-title">Sign out?</h3>
+            <p style="font-size: 0.78rem; color: var(--stone-500); margin-top: 2px;">You can sign back in anytime with Google</p>
+          </div>
+        </div>
+        <div class="modal-form-body" style="gap: 0.5rem;">
+          <p style="font-size: 0.88rem; color: var(--stone-700); line-height: 1.55;">
+            Sign out from <strong id="signOutUserEmail">your account</strong>?
+          </p>
+        </div>
+        <div class="modal-footer" style="flex-direction: column; gap: 0.5rem;">
+          <button type="button" id="confirmSignOutBtn" class="btn-primary" style="width: 100%; justify-content: center;">
+            Sign out
+          </button>
+          <button type="button" id="cancelSignOutBtn" class="onboarding-cancel-btn">
+            Cancel
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 

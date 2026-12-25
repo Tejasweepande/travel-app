@@ -563,6 +563,45 @@ function updateSyncUI() {
 // ========================================================
 // SUPABASE REAL-TIME AUTO-SYNC & GOOGLE OWNER AUTH
 // ========================================================
+function openSignOutModal() {
+  const modal = document.getElementById('signOutModal');
+  if (!modal) return;
+  const emailEl = document.getElementById('signOutUserEmail');
+  if (emailEl) emailEl.textContent = currentAuthUser?.email || 'your account';
+
+  const confirmBtn = document.getElementById('confirmSignOutBtn');
+  if (confirmBtn && !confirmBtn.dataset.bound) {
+    confirmBtn.dataset.bound = 'true';
+    confirmBtn.addEventListener('click', async () => {
+      modal.classList.add('hidden');
+      if (supabaseClient) {
+        await supabaseClient.auth.signOut();
+      }
+      currentAuthUser = null;
+      myProfile = null;
+      applyAccessModeUI();
+      showToast('Signed out');
+    });
+  }
+
+  const cancelBtn = document.getElementById('cancelSignOutBtn');
+  if (cancelBtn && !cancelBtn.dataset.bound) {
+    cancelBtn.dataset.bound = 'true';
+    cancelBtn.addEventListener('click', () => {
+      modal.classList.add('hidden');
+    });
+  }
+
+  if (!modal.dataset.backdropBound) {
+    modal.dataset.backdropBound = 'true';
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) modal.classList.add('hidden');
+    });
+  }
+
+  modal.classList.remove('hidden');
+}
+
 async function handleAuthButtonClick(intent = 'signin') {
   if (!supabaseClient) {
     showToast('Cloud connection not ready yet. Please try again.');
@@ -574,10 +613,7 @@ async function handleAuthButtonClick(intent = 'signin') {
       window.location.href = `${window.location.origin}${window.location.pathname}?u=${encodeURIComponent(myProfile.username)}`;
       return;
     }
-    const confirmSignOut = confirm(`Sign out from ${currentAuthUser.email}?`);
-    if (!confirmSignOut) return;
-    await supabaseClient.auth.signOut();
-    showToast('Signed out — view-only mode enabled');
+    openSignOutModal();
     return;
   }
   try {
