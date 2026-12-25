@@ -3224,14 +3224,30 @@ async function handleMapUrlAutofill() {
     if (indicator) indicator.classList.add('hidden');
   }
 
-  // 2. Fetch server-side resolution for shortened links & metadata
+  // 2. Fetch server-side resolution for shortened links & metadata (Supabase Edge Function, with local serve.py fallback)
   const hiddenPhotoInput = document.getElementById('formPhotoUrl');
   const userHasUploadedPhoto = hiddenPhotoInput && hiddenPhotoInput.value && hiddenPhotoInput.dataset.source === 'manual';
 
   try {
-    const res = await fetch(`/api/resolve-maps?url=${encodeURIComponent(url)}`);
-    if (res.ok) {
-      const data = await res.json();
+    let data = null;
+
+    if (supabaseClient) {
+      const { data: fnData, error: fnErr } = await supabaseClient.functions.invoke('resolve-maps', {
+        body: { url }
+      });
+      if (!fnErr && fnData && !fnData.error) {
+        data = fnData;
+      }
+    }
+
+    if (!data && isLocalSyncServer()) {
+      const res = await fetch(`/api/resolve-maps?url=${encodeURIComponent(url)}`);
+      if (res.ok) {
+        data = await res.json();
+      }
+    }
+
+    if (data) {
       const currentSource = hiddenPhotoInput ? hiddenPhotoInput.dataset.source : '';
       if (data.photoUrl && !userHasUploadedPhoto && currentSource !== 'manual') {
         setPhotoPreview(data.photoUrl, 'map');
@@ -3261,6 +3277,10 @@ async function handleMapUrlAutofill() {
       if (data.lat && data.lng) {
         document.getElementById('formLat').value = data.lat;
         document.getElementById('formLng').value = data.lng;
+      }
+      if (indicator && (data.name || data.city || (data.lat && data.lng))) {
+        indicator.classList.remove('hidden');
+        showToast(data.name ? `✨ Detected: ${data.name}${data.city ? ' (' + data.city + ')' : ''}` : `✨ Location detected from link`);
       }
     }
   } catch (e) {
