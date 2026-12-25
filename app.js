@@ -945,14 +945,34 @@ function parseCalendarEventToSuggestion(ev) {
     .trim();
   if (!name) name = title;
 
-  // Derive city & country from location if present
+  // Derive city & country from location (handles Indian addresses like "Udaipur, Rajasthan 313001")
+  const INDIAN_STATES = new Set([
+    'andhra pradesh', 'arunachal pradesh', 'assam', 'bihar', 'chhattisgarh', 'goa', 'gujarat',
+    'haryana', 'himachal pradesh', 'jharkhand', 'karnataka', 'kerala', 'madhya pradesh',
+    'maharashtra', 'manipur', 'meghalaya', 'mizoram', 'nagaland', 'odisha', 'punjab',
+    'rajasthan', 'sikkim', 'tamil nadu', 'telangana', 'tripura', 'uttar pradesh', 'uttarakhand',
+    'west bengal', 'delhi', 'new delhi', 'chandigarh', 'puducherry', 'jammu and kashmir', 'ladakh'
+  ]);
   let city = '';
   let country = '';
   if (location) {
-    const parts = location.split(',').map(s => s.trim()).filter(Boolean);
+    const parts = location
+      .split(',')
+      .map(s => s.replace(/\b\d{5,6}\b/g, '').trim())
+      .filter(Boolean);
     if (parts.length >= 2) {
-      country = parts[parts.length - 1];
-      city = parts[parts.length - 2].replace(/\b\d{4,6}\b/g, '').trim();
+      const last = parts[parts.length - 1];
+      const secondLast = parts[parts.length - 2];
+      if (INDIAN_STATES.has(last.toLowerCase())) {
+        country = 'India';
+        city = secondLast;
+      } else if (parts.length >= 3 && INDIAN_STATES.has(secondLast.toLowerCase())) {
+        country = last;
+        city = parts[parts.length - 3];
+      } else {
+        country = last;
+        city = secondLast;
+      }
     } else if (parts.length === 1) {
       city = parts[0];
     }
@@ -1214,6 +1234,9 @@ function acceptPendingSuggestion(id) {
   const cityInp = document.getElementById('formCity');
   const countryInp = document.getElementById('formCountry');
   const addressInp = document.getElementById('formAddress');
+  const mapUrlInp = document.getElementById('formMapUrl');
+  const latInp = document.getElementById('formLat');
+  const lngInp = document.getElementById('formLng');
   const catSel = document.getElementById('formCategory');
   const dateInp = document.getElementById('formVisitDate');
   const notesInp = document.getElementById('formNotes');
@@ -1225,6 +1248,29 @@ function acceptPendingSuggestion(id) {
   if (catSel && s.category) catSel.value = s.category;
   if (dateInp && s.event_date) dateInp.value = s.event_date;
   if (notesInp && s.notes) notesInp.value = s.notes;
+
+  // Auto-fill a working Google Maps link right away
+  const mapsQuery = [s.name, s.address || s.city, s.country].filter(Boolean).join(', ');
+  if (mapUrlInp && mapsQuery) {
+    mapUrlInp.value = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`;
+  }
+
+  // Silently look up exact lat/lng via OpenStreetMap so the map pin lands automatically
+  if (mapsQuery) {
+    const simpleQuery = [s.name, s.city, s.country].filter(Boolean).join(', ');
+    fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&addressdetails=1&q=${encodeURIComponent(simpleQuery)}`)
+      .then(r => r.ok ? r.json() : [])
+      .then(results => {
+        if (!Array.isArray(results) || !results.length) return;
+        const hit = results[0];
+        if (latInp && hit.lat) latInp.value = hit.lat;
+        if (lngInp && hit.lon) lngInp.value = hit.lon;
+        if (countryInp && !countryInp.value && hit.address?.country) {
+          countryInp.value = hit.address.country;
+        }
+      })
+      .catch(() => {});
+  }
 }
 
 async function dismissPendingSuggestion(id) {
