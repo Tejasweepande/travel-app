@@ -5002,13 +5002,18 @@
         </button>
         <span class="place-detail-header-title">Place details</span>
       </div>
-      <div id="placeDetailOwnerActions" class="place-detail-header-actions hidden">
-        <button type="button" id="placeDetailEditBtn" class="place-detail-icon-btn" aria-label="Edit place" title="Edit place">
-          <i data-lucide="pencil" style="width: 17px; height: 17px;"></i>
+      <div class="place-detail-header-actions">
+        <button type="button" id="placeDetailShareBtn" class="place-detail-icon-btn" aria-label="Share this place" title="Share this place">
+          <i data-lucide="send" style="width: 17px; height: 17px; color: var(--brand-600);"></i>
         </button>
-        <button type="button" id="placeDetailDeleteBtn" class="place-detail-icon-btn danger" aria-label="Delete place" title="Delete place">
-          <i data-lucide="trash-2" style="width: 17px; height: 17px;"></i>
-        </button>
+        <div id="placeDetailOwnerActions" class="place-detail-header-actions hidden">
+          <button type="button" id="placeDetailEditBtn" class="place-detail-icon-btn" aria-label="Edit place" title="Edit place">
+            <i data-lucide="pencil" style="width: 17px; height: 17px;"></i>
+          </button>
+          <button type="button" id="placeDetailDeleteBtn" class="place-detail-icon-btn danger" aria-label="Delete place" title="Delete place">
+            <i data-lucide="trash-2" style="width: 17px; height: 17px;"></i>
+          </button>
+        </div>
       </div>
     </div>
     <div id="placeDetailBody" class="place-detail-body">

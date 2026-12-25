@@ -1169,11 +1169,22 @@ function getFilteredPlaces() {
 
 function getCityCounts() {
   const counts = {};
+  const displayNames = {};
   state.places.forEach(p => {
-    const c = p.city;
-    counts[c] = (counts[c] || 0) + 1;
+    const raw = (p.city || '').trim();
+    if (!raw) return;
+    const key = raw.toLowerCase();
+    // Prefer an already-capitalized display label (e.g. "Jaipur" over "jaipur")
+    if (!displayNames[key] || (displayNames[key][0] === displayNames[key][0].toLowerCase() && raw[0] === raw[0].toUpperCase())) {
+      displayNames[key] = raw;
+    }
+    counts[key] = (counts[key] || 0) + 1;
   });
-  return counts;
+  const result = {};
+  Object.keys(counts).forEach(key => {
+    result[displayNames[key]] = counts[key];
+  });
+  return result;
 }
 
 function getCategoryCounts() {
@@ -1208,7 +1219,7 @@ function renderApp() {
 }
 
 function renderStats() {
-  const uniqueCities = new Set(state.places.map(p => p.city.toLowerCase())).size;
+  const uniqueCities = new Set(state.places.map(p => (p.city || '').trim().toLowerCase()).filter(Boolean)).size;
   const visitedCount = state.places.filter(p => p.visited !== false).length;
 
   const citiesEl = document.getElementById('statCitiesCount');
@@ -3849,10 +3860,34 @@ async function handlePlaceFormSubmit(e) {
     }
 
     const existingIndex = state.places.findIndex(p => p.id === id);
+
+    // Normalize city casing against existing saved cities (e.g. "jaipur" -> "Jaipur")
+    let normalizedCity = city.trim();
+    const matchedCityPlace = state.places.find(p => (p.city || '').trim().toLowerCase() === normalizedCity.toLowerCase());
+    if (matchedCityPlace && matchedCityPlace.city) {
+      normalizedCity = matchedCityPlace.city.trim();
+    } else if (normalizedCity) {
+      normalizedCity = normalizedCity.charAt(0).toUpperCase() + normalizedCity.slice(1);
+    }
+
+    // Warn & block accidental duplicate place (case-insensitive name + city check)
+    const normalizedName = name.trim();
+    const duplicatePlace = state.places.find(p =>
+      p.id !== id &&
+      (p.name || '').trim().toLowerCase() === normalizedName.toLowerCase() &&
+      (p.city || '').trim().toLowerCase() === normalizedCity.toLowerCase()
+    );
+    if (duplicatePlace) {
+      showToast(`"${duplicatePlace.name}" in ${normalizedCity} already exists`);
+      const nameEl = document.getElementById('formName');
+      if (nameEl) nameEl.focus();
+      return;
+    }
+
     const placeData = {
       id,
-      name,
-      city,
+      name: normalizedName,
+      city: normalizedCity,
       country,
       category,
       visited: isVisited,
@@ -4083,6 +4118,12 @@ window.openPlaceDetailPage = function(id) {
       </div>` : ''}
     ${notesHtml}
   `;
+
+  // Single-place Share button in mobile Place Details top bar (visible for both owner & view-only)
+  const detailShareBtn = document.getElementById('placeDetailShareBtn');
+  if (detailShareBtn) {
+    detailShareBtn.onclick = () => window.shareSinglePlace(place.id);
+  }
 
   // Owner-only Edit / Delete buttons in top bar
   const ownerActions = document.getElementById('placeDetailOwnerActions');
