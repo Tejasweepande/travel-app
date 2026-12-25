@@ -581,9 +581,50 @@ async function fetchPlacesFromSupabase(silent = true) {
   }
 }
 
+async function uploadPhotoToSupabaseStorage(dataUrl, placeId) {
+  if (!supabaseClient || state.isReadOnly || !dataUrl || !dataUrl.startsWith('data:image/')) {
+    return dataUrl;
+  }
+  try {
+    const res = await fetch(dataUrl);
+    const blob = await res.blob();
+    const ext = blob.type === 'image/png' ? 'png' : (blob.type === 'image/webp' ? 'webp' : 'jpg');
+    const safeId = String(placeId || 'place').replace(/[^a-zA-Z0-9_-]/g, '');
+    const filePath = `${safeId}-${Date.now()}.${ext}`;
+    const { error: uploadError } = await supabaseClient.storage
+      .from('place-photos')
+      .upload(filePath, blob, {
+        contentType: blob.type || 'image/jpeg',
+        upsert: true
+      });
+    if (uploadError) {
+      console.warn('Storage upload error, keeping inline photo:', uploadError.message);
+      return dataUrl;
+    }
+    const { data: pub } = supabaseClient.storage.from('place-photos').getPublicUrl(filePath);
+    return (pub && pub.publicUrl) ? pub.publicUrl : dataUrl;
+  } catch (e) {
+    console.warn('Storage upload fallback:', e);
+    return dataUrl;
+  }
+}
+
 async function upsertPlaceToSupabase(placeData) {
   if (!supabaseClient || state.isReadOnly) return;
   try {
+    // Automatically store uploaded base64 photos in Supabase Storage bucket (saves database space)
+    if (placeData.photoUrl && placeData.photoUrl.startsWith('data:image/')) {
+      const storageUrl = await uploadPhotoToSupabaseStorage(placeData.photoUrl, placeData.id);
+      if (storageUrl && storageUrl !== placeData.photoUrl) {
+        placeData.photoUrl = storageUrl;
+        const idx = state.places.findIndex(p => p.id === placeData.id);
+        if (idx >= 0) {
+          state.places[idx] = { ...state.places[idx], photoUrl: storageUrl };
+          savePlacesToStorage(true);
+        }
+      }
+    }
+
     const { error } = await supabaseClient
       .from('places')
       .upsert({
