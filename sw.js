@@ -1,26 +1,40 @@
 // TravelPins Service Worker for PWA Offline Caching & Instant Native Launch
-const CACHE_NAME = 'travelpins-v1';
-const ASSETS_TO_CACHE = [
+const CACHE_NAME = 'travelpins-v4';
+const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
-  './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon.svg'
+  './manifest.json'
 ];
 
-// Install: Cache critical shell assets
+const OPTIONAL_ICONS = [
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon.svg',
+  './icon-192.png',
+  './icon-512.png',
+  './icon.svg'
+];
+
+// Install: Cache shell assets & activate immediately
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE);
-    }).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await cache.addAll(CORE_ASSETS);
+      await Promise.all(
+        OPTIONAL_ICONS.map((icon) =>
+          cache.add(icon).catch(() => {
+            /* ignore 404 for alternative icon path */
+          })
+        )
+      );
+    })
   );
 });
 
-// Activate: Clean up old versions
+// Activate: Clean up old versions & claim clients immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -35,16 +49,44 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch: Stale-while-revalidate for local assets, network-first for external CDN
+// Fetch: Only handle same-origin static assets; never intercept external APIs (Photon, Nominatim, tiles) or /api/ routes
 self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(event.request.url);
 
-  // For non-GET requests or browser extension requests, passthrough
-  if (event.request.method !== 'GET' || !requestUrl.protocol.startsWith('http')) {
+  if (
+    event.request.method !== 'GET' ||
+    !requestUrl.protocol.startsWith('http') ||
+    requestUrl.origin !== self.location.origin ||
+    requestUrl.pathname.startsWith('/api/')
+  ) {
     return;
   }
 
-  // Handle local app shell assets
+  // Network-first for HTML, JS, and CSS so mobile PWAs always get live updates immediately
+  const isCoreShell =
+    event.request.mode === 'navigate' ||
+    requestUrl.pathname.endsWith('.html') ||
+    requestUrl.pathname.endsWith('.js') ||
+    requestUrl.pathname.endsWith('.css') ||
+    requestUrl.pathname.endsWith('/') ||
+    requestUrl.pathname === '';
+
+  if (isCoreShell) {
+    event.respondWith(
+      fetch(event.request).then((networkResponse) => {
+        if (networkResponse && networkResponse.status === 200) {
+          const responseToCache = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, responseToCache));
+        }
+        return networkResponse;
+      }).catch(() => {
+        return caches.match(event.request).then((cached) => cached || caches.match('./index.html'));
+      })
+    );
+    return;
+  }
+
+  // Static icons/manifest: Stale-while-revalidate with clean network fallback
   event.respondWith(
     caches.match(event.request).then((cachedResponse) => {
       const fetchPromise = fetch(event.request).then((networkResponse) => {
@@ -55,11 +97,9 @@ self.addEventListener('fetch', (event) => {
           });
         }
         return networkResponse;
-      }).catch(() => {
-        return cachedResponse;
       });
 
-      return cachedResponse || fetchPromise;
+      return cachedResponse ? Promise.resolve(cachedResponse) : fetchPromise;
     })
   );
 });

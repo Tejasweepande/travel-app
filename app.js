@@ -8,12 +8,12 @@ const STORAGE_KEY = 'travelpins_places_v1';
 
 // Category Definitions & Aesthetics (Matching reference mockup style)
 const CATEGORIES = {
-  food: { label: 'Food place', emoji: '🍽️', color: '#e76249', bgLight: '#fef1ee', textDark: '#c24128' },
-  homestay: { label: 'Homestay', emoji: '🏡', color: '#1b7c72', bgLight: '#e8f8f5', textDark: '#0e5c63' },
-  hotel: { label: 'Hotel', emoji: '🏨', color: '#4a72ec', bgLight: '#eef2ff', textDark: '#284ec4' },
-  culture: { label: 'Culture', emoji: '🏛️', color: '#7c3aed', bgLight: '#f5f3ff', textDark: '#6d28d9' },
-  gem: { label: 'Hidden gem', emoji: '💎', color: '#d97706', bgLight: '#fef3c7', textDark: '#b45309' },
-  transport: { label: 'Transportation', emoji: '🚆', color: '#0284c7', bgLight: '#f0f9ff', textDark: '#0369a1' }
+  food: { label: 'Food place', emoji: '🍽️', icon: 'utensils', color: '#e76249', bgLight: '#fef1ee', textDark: '#c24128' },
+  homestay: { label: 'Homestay', emoji: '🏡', icon: 'home', color: '#1b7c72', bgLight: '#e8f8f5', textDark: '#0e5c63' },
+  hotel: { label: 'Hotel', emoji: '🏨', icon: 'building', color: '#4a72ec', bgLight: '#eef2ff', textDark: '#284ec4' },
+  culture: { label: 'Culture', emoji: '🏛️', icon: 'landmark', color: '#7c3aed', bgLight: '#f5f3ff', textDark: '#6d28d9' },
+  gem: { label: 'Hidden gem', emoji: '💎', icon: 'sparkles', color: '#d97706', bgLight: '#fef3c7', textDark: '#b45309' },
+  transport: { label: 'Transportation', emoji: '🚆', icon: 'bus', color: '#0284c7', bgLight: '#f0f9ff', textDark: '#0369a1' }
 };
 
 // Ratings Definitions & 5-Star mappings
@@ -1315,11 +1315,16 @@ function renderCards(places) {
           >
           <div class="card-image-overlay"></div>
         ` : `
-          <div class="card-empty-photo-placeholder" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; pointer-events: none;">
-            <div style="width: 48px; height: 48px; border-radius: 50%; background: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; box-shadow: 0 4px 12px rgba(11, 40, 44, 0.06); border: 1px solid ${cat.color}25;">
-              ${cat.emoji}
+          <div class="card-empty-photo-placeholder" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem; pointer-events: none; width: 100%; height: 100%;">
+            <div class="desktop-empty-wrapper" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.4rem;">
+              <div style="width: 48px; height: 48px; border-radius: 50%; background: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; box-shadow: 0 4px 12px rgba(11, 40, 44, 0.06); border: 1px solid ${cat.color}25;">
+                ${cat.emoji}
+              </div>
+              <span style="font-size: 0.72rem; font-weight: 500; color: var(--stone-400);">No photo added yet</span>
             </div>
-            <span style="font-size: 0.72rem; font-weight: 500; color: var(--stone-400);">No photo added yet</span>
+            <div class="mobile-empty-icon" style="color: ${cat.color};">
+              <i data-lucide="${cat.icon || 'map-pin'}" style="width: 28px; height: 28px;"></i>
+            </div>
           </div>
         `}
 
@@ -1336,25 +1341,36 @@ function renderCards(places) {
       <!-- Card Details Body -->
       <div class="card-body">
         
-        <div style="display: flex; flex-direction: column; gap: 0.5rem;">
+        <div style="display: flex; flex-direction: column; gap: 0.35rem; width: 100%;">
           <!-- Place name & Status/Date tag -->
           <div class="card-title-row">
             <h3 class="card-title">
               ${escapeHtml(place.name)}
             </h3>
-            ${isVisited ? (place.visitDate ? `
-              <span class="card-status-chip chip-date">
-                <i data-lucide="calendar"></i>
-                <span>${escapeHtml(formatVisitDate(place.visitDate))}</span>
-              </span>
-            ` : '') : `
-              <span class="card-status-chip chip-saw-on-way" 
-                    onclick="event.stopPropagation(); window.editPlace('${place.id}');"
-                    title="Saw on the way — click to edit">
-                <i data-lucide="eye"></i>
-                <span>Saw on the way</span>
-              </span>
-            `}
+
+            <!-- Mobile Rating at top right -->
+            ${isVisited ? `
+              <div class="mobile-card-rating">
+                <span style="color: #f59e0b; font-weight: 700;">★</span>
+                <span style="font-weight: 700; color: var(--stone-800);">${stars || 5}</span>
+              </div>
+            ` : ''}
+
+            <div class="desktop-status-chip">
+              ${isVisited ? (place.visitDate ? `
+                <span class="card-status-chip chip-date">
+                  <i data-lucide="calendar"></i>
+                  <span>${escapeHtml(formatVisitDate(place.visitDate))}</span>
+                </span>
+              ` : '') : `
+                <span class="card-status-chip chip-saw-on-way" 
+                      onclick="event.stopPropagation(); window.editPlace('${place.id}');"
+                      title="Saw on the way — click to edit">
+                  <i data-lucide="eye"></i>
+                  <span>Saw on the way</span>
+                </span>
+              `}
+            </div>
           </div>
 
           <!-- Location (Address, City, Country) -->
@@ -1362,21 +1378,41 @@ function renderCards(places) {
             <div class="card-location-text">
               <i data-lucide="map-pin" class="card-location-icon"></i>
               <span class="card-location-label" title="${escapeHtml((place.address ? place.address + ', ' : '') + place.city + ', ' + place.country)}">
-                ${place.address ? `${escapeHtml(place.address)}, ` : ''}${escapeHtml(place.city)}, ${escapeHtml(place.country)}
+                <span class="mobile-location-city">${escapeHtml(place.city || place.country || '')}</span>
+                <span class="desktop-location-full">${place.address ? `${escapeHtml(place.address)}, ` : ''}${escapeHtml(place.city)}, ${escapeHtml(place.country)}</span>
               </span>
             </div>
           </div>
 
+          <!-- Mobile Tags Row: Category Tag + Visited Indicator -->
+          <div class="mobile-card-tags-row">
+            <span class="mobile-cat-pill" style="background-color: ${cat.bgLight}; color: ${cat.textDark};">
+              <i data-lucide="${cat.icon || 'map-pin'}" style="width: 12px; height: 12px;"></i>
+              <span>${escapeHtml(cat.label)}</span>
+            </span>
+            ${isVisited ? `
+              <span class="mobile-visited-pill">
+                <i data-lucide="check" style="width: 12px; height: 12px;"></i>
+                <span>Visited</span>
+              </span>
+            ` : `
+              <span class="mobile-saw-pill">
+                <i data-lucide="eye" style="width: 12px; height: 12px;"></i>
+                <span>Saw on way</span>
+              </span>
+            `}
+          </div>
+
           <!-- Note & personal memory -->
           ${place.notes ? `
-            <p class="card-notes">
+            <p class="card-notes desktop-only-notes">
               "${escapeHtml(place.notes)}"
             </p>
           ` : ''}
         </div>
 
         <!-- Action Bar: Google maps link & Card Actions -->
-        <div class="card-footer">
+        <div class="card-footer desktop-only-footer">
           <div style="display: flex; align-items: center; gap: 0.5rem;">
             ${getPlaceMapUrl(place) ? `
               <a 
@@ -1471,9 +1507,20 @@ function renderCards(places) {
       </div>
     `;
 
+    // Mobile Card Tap: Open place modal for editing/viewing
+    card.addEventListener('click', (e) => {
+      if (window.innerWidth <= 768 && !e.target.closest('button, a, select, input')) {
+        window.editPlace(place.id);
+      }
+    });
+
     newCards.push(card);
     grid.appendChild(card);
   });
+
+  if (window.lucide) {
+    lucide.createIcons();
+  }
 
   // 2. Play FLIP animation: Invert & Play
   if (firstPositions.size > 0) {
@@ -1635,10 +1682,22 @@ function setupEventListeners() {
 
   // Place Modal Buttons
   document.getElementById('openAddPlaceModalBtn').addEventListener('click', () => openPlaceModal());
+  const mobileFab = document.getElementById('mobileFloatingAddBtn');
+  if (mobileFab) mobileFab.addEventListener('click', () => openPlaceModal());
   document.getElementById('emptyAddPlaceBtn').addEventListener('click', () => openPlaceModal());
   document.getElementById('closePlaceModalBtn').addEventListener('click', () => closePlaceModal());
   const cancelPlaceBtn = document.getElementById('cancelPlaceModalBtn');
   if (cancelPlaceBtn) cancelPlaceBtn.addEventListener('click', () => closePlaceModal());
+
+  // Mobile Filter Drawer Toggle
+  const mobileFilterBtn = document.getElementById('mobileFilterBtn');
+  const filterOptionsWrapper = document.getElementById('filterOptionsWrapper');
+  if (mobileFilterBtn && filterOptionsWrapper) {
+    mobileFilterBtn.addEventListener('click', () => {
+      filterOptionsWrapper.classList.toggle('mobile-open');
+      mobileFilterBtn.classList.toggle('active', filterOptionsWrapper.classList.contains('mobile-open'));
+    });
+  }
 
   // Visit Status Checkbox
   const visitedCheckbox = document.getElementById('formVisitedCheckbox');
@@ -2096,15 +2155,26 @@ function setupEventListeners() {
       return false;
     }
 
-    modalSearchInput.addEventListener('paste', (e) => {
-      const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
-      if (checkAndHandlePastedMapUrl(pasted)) {
-        e.preventDefault();
+    async function runModalPlaceSearchNow(val) {
+      const reqId = ++searchRequestId;
+      if (searchSpinner) searchSpinner.classList.remove('hidden');
+      try {
+        const results = await searchPlacesOnline(val);
+        if (reqId !== searchRequestId) return;
+        renderPlaceSearchResults(results, val);
+      } catch (err) {
+        if (reqId !== searchRequestId) return;
+        console.error('Search error:', err);
+        renderPlaceSearchResults([], val);
+      } finally {
+        if (reqId === searchRequestId && searchSpinner) {
+          searchSpinner.classList.add('hidden');
+        }
       }
-    });
+    }
 
-    modalSearchInput.addEventListener('input', (e) => {
-      const val = e.target.value.trim();
+    function handleModalSearchValueChange(immediate = false) {
+      const val = modalSearchInput.value.trim();
       if (checkAndHandlePastedMapUrl(val)) return;
 
       if (modalClearBtn) {
@@ -2114,6 +2184,7 @@ function setupEventListeners() {
       if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
 
       if (val.length < 2) {
+        searchRequestId++;
         if (modalSearchResults) {
           modalSearchResults.classList.add('hidden');
           modalSearchResults.innerHTML = '';
@@ -2122,37 +2193,78 @@ function setupEventListeners() {
         return;
       }
 
-      if (searchSpinner) searchSpinner.classList.remove('hidden');
+      if (immediate) {
+        runModalPlaceSearchNow(val);
+        return;
+      }
 
-      searchDebounceTimer = setTimeout(async () => {
-        try {
-          const results = await searchPlacesOnline(val);
-          renderPlaceSearchResults(results, val);
-        } catch (err) {
-          console.error('Search error:', err);
-          renderPlaceSearchResults([], val);
-        } finally {
-          if (searchSpinner) searchSpinner.classList.add('hidden');
-        }
-      }, 280);
+      if (searchSpinner) searchSpinner.classList.remove('hidden');
+      searchDebounceTimer = setTimeout(() => {
+        runModalPlaceSearchNow(val);
+      }, 260);
+    }
+
+    modalSearchInput.addEventListener('paste', (e) => {
+      const pasted = (e.clipboardData || window.clipboardData)?.getData('text') || '';
+      if (checkAndHandlePastedMapUrl(pasted)) {
+        e.preventDefault();
+      } else {
+        setTimeout(() => {
+          if (!checkAndHandlePastedMapUrl(modalSearchInput.value)) {
+            handleModalSearchValueChange(true);
+          }
+        }, 40);
+      }
     });
 
-    modalSearchInput.addEventListener('paste', () => {
-      setTimeout(() => {
-        checkAndHandlePastedMapUrl(modalSearchInput.value);
-      }, 40);
+    modalSearchInput.addEventListener('input', () => handleModalSearchValueChange(false));
+    modalSearchInput.addEventListener('compositionend', () => handleModalSearchValueChange(false));
+    modalSearchInput.addEventListener('search', () => handleModalSearchValueChange(true));
+
+    modalSearchInput.addEventListener('focus', () => {
+      const val = modalSearchInput.value.trim();
+      if (val.length >= 2 && modalSearchResults && modalSearchResults.children.length > 0) {
+        modalSearchResults.classList.remove('hidden');
+      }
+      if (window.matchMedia('(max-width: 768px)').matches) {
+        setTimeout(() => {
+          const searchBox = modalSearchInput.closest('.place-search-box');
+          const formBody = document.querySelector('#placeModal .modal-form-body');
+          if (searchBox && formBody) {
+            const topOffset = Math.max(0, searchBox.offsetTop - formBody.offsetTop - 8);
+            formBody.scrollTo({ top: topOffset, behavior: 'smooth' });
+          }
+        }, 150);
+      }
     });
 
     modalSearchInput.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (modalSearchResults) modalSearchResults.classList.add('hidden');
+      } else if (e.key === 'Enter') {
+        // Prevent parent #placeForm from submitting & failing required-field validation on mobile keyboards
+        e.preventDefault();
+        e.stopPropagation();
+        if (searchDebounceTimer) clearTimeout(searchDebounceTimer);
+        const val = modalSearchInput.value.trim();
+        if (val.length >= 2) {
+          if (modalSearchResults && !modalSearchResults.classList.contains('hidden') && currentSearchQuery === val) {
+            modalSearchInput.blur();
+          } else {
+            runModalPlaceSearchNow(val).then(() => {
+              if (window.matchMedia('(max-width: 768px)').matches) {
+                modalSearchInput.blur();
+              }
+            });
+          }
+        }
       }
     });
   }
 
   document.addEventListener('click', (e) => {
     if (modalSearchResults && !modalSearchResults.classList.contains('hidden')) {
-      if (!modalSearchResults.contains(e.target) && e.target !== modalSearchInput) {
+      if (!e.target.closest('.place-search-box')) {
         modalSearchResults.classList.add('hidden');
       }
     }
@@ -2642,28 +2754,58 @@ function parseGoogleMapsUrl(url) {
 // ========================================================
 let searchDebounceTimer = null;
 let currentSearchQuery = '';
+let searchRequestId = 0;
 
 function detectCategoryFromOsm(props) {
   if (!props) return null;
-  const osmKey = (props.osm_key || '').toLowerCase();
-  const osmVal = (props.osm_value || '').toLowerCase();
+  const osmKey = (props.osm_key || props.class || '').toLowerCase();
+  const osmVal = (props.osm_value || props.type || '').toLowerCase();
 
-  if (osmVal === 'cafe' || osmVal === 'bar' || osmVal === 'pub' || osmVal === 'coffee_shop' || osmVal === 'bakery') return 'cafe';
-  if (osmVal === 'restaurant' || osmVal === 'food' || osmVal === 'fast_food' || osmVal === 'food_court') return 'food';
-  if (osmKey === 'tourism' && (osmVal === 'hotel' || osmVal === 'hostel' || osmVal === 'motel' || osmVal === 'guest_house' || osmVal === 'resort')) return 'hotel';
-  if (osmKey === 'tourism' || osmKey === 'historic' || osmVal === 'attraction' || osmVal === 'museum' || osmVal === 'viewpoint' || osmVal === 'monument' || osmVal === 'beach' || osmVal === 'park') return 'sight';
-  if (osmKey === 'shop' || osmVal === 'cinema' || osmVal === 'theatre') return 'activity';
+  if (['cafe', 'bar', 'pub', 'coffee_shop', 'bakery', 'restaurant', 'food', 'fast_food', 'food_court', 'ice_cream', 'biergarten'].includes(osmVal)) {
+    return 'food';
+  }
+  if (['guest_house', 'hostel', 'chalet', 'apartment', 'camp_site', 'homestay', 'bed_and_breakfast'].includes(osmVal)) {
+    return 'homestay';
+  }
+  if (['hotel', 'motel', 'resort'].includes(osmVal)) {
+    return 'hotel';
+  }
+  if (['viewpoint', 'beach', 'park', 'nature_reserve', 'waterfall', 'peak', 'island', 'cliff', 'spring'].includes(osmVal) || osmKey === 'natural') {
+    return 'gem';
+  }
+  if (['station', 'bus_station', 'aerodrome', 'ferry_terminal', 'airport', 'halt', 'tram_stop'].includes(osmVal) || osmKey === 'railway' || osmKey === 'aeroway') {
+    return 'transport';
+  }
+  if (osmKey === 'tourism' || osmKey === 'historic' || ['attraction', 'museum', 'monument', 'temple', 'place_of_worship', 'theatre', 'arts_centre', 'archaeological_site', 'fort', 'castle', 'memorial'].includes(osmVal)) {
+    return 'culture';
+  }
   return null;
 }
 
 function getCategoryIconName(cat) {
+  if (cat && CATEGORIES[cat] && CATEGORIES[cat].icon) {
+    return CATEGORIES[cat].icon;
+  }
   switch (cat) {
-    case 'cafe': return 'coffee';
     case 'food': return 'utensils';
-    case 'hotel': return 'bed';
-    case 'sight': return 'landmark';
-    case 'activity': return 'compass';
+    case 'homestay': return 'home';
+    case 'hotel': return 'building';
+    case 'culture': return 'landmark';
+    case 'gem': return 'sparkles';
+    case 'transport': return 'bus';
     default: return 'map-pin';
+  }
+}
+
+async function fetchJsonWithTimeout(url, options = {}, timeoutMs = 3500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...options, signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -2671,65 +2813,129 @@ async function searchPlacesOnline(query) {
   if (!query || query.trim().length < 2) return [];
   const cleanQ = query.trim();
 
-  // 1. Try Photon API (Fast, Free, Global POIs & Places)
+  // 1. Try Photon API (Fast, Free, Global POIs & Places) with mobile-safe timeout
   try {
-    const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(cleanQ)}&limit=6`);
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.features && data.features.length > 0) {
-        return data.features.map(f => {
-          const p = f.properties || {};
-          const coords = f.geometry && f.geometry.coordinates ? f.geometry.coordinates : [0, 0];
-          const name = p.name || p.street || cleanQ;
-          const city = p.city || p.town || p.district || p.state || '';
-          const country = p.country || '';
-          const address = [p.street, p.district, p.city].filter(Boolean).join(', ');
-          const cat = detectCategoryFromOsm(p);
-          return {
-            name,
-            city,
-            country,
-            address,
-            lat: coords[1],
-            lng: coords[0],
-            category: cat
-          };
-        }).filter(item => item.name && item.lat && item.lng);
-      }
+    const data = await fetchJsonWithTimeout(
+      `https://photon.komoot.io/api/?q=${encodeURIComponent(cleanQ)}&limit=6`,
+      {},
+      3500
+    );
+    if (data && data.features && data.features.length > 0) {
+      const mapped = data.features.map(f => {
+        const p = f.properties || {};
+        const coords = f.geometry && f.geometry.coordinates ? f.geometry.coordinates : [0, 0];
+        const name = p.name || p.street || cleanQ;
+        const city = p.city || p.town || p.district || p.state || '';
+        const country = p.country || '';
+        const address = [p.street, p.district, p.city].filter(Boolean).join(', ');
+        const cat = detectCategoryFromOsm(p);
+        return {
+          name,
+          city,
+          country,
+          address,
+          lat: coords[1],
+          lng: coords[0],
+          category: cat
+        };
+      }).filter(item => item.name && item.lat && item.lng);
+      if (mapped.length > 0) return mapped;
     }
   } catch (err) {
     // Fall back to Nominatim
   }
 
-  // 2. Fallback: Nominatim OpenStreetMap Search
+  // 2. Fallback: Nominatim OpenStreetMap Search with timeout
   try {
-    const res2 = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cleanQ)}&limit=5&addressdetails=1`, {
-      headers: { 'Accept': 'application/json' }
-    });
-    if (res2.ok) {
-      const items = await res2.json();
-      return (items || []).map(item => {
+    const items = await fetchJsonWithTimeout(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cleanQ)}&limit=6&addressdetails=1`,
+      { headers: { 'Accept': 'application/json' } },
+      4500
+    );
+    if (Array.isArray(items) && items.length > 0) {
+      const mapped = items.map(item => {
         const addr = item.address || {};
-        const name = item.name || item.display_name.split(',')[0];
-        const city = addr.city || addr.town || addr.village || addr.suburb || addr.state || '';
+        const name = item.name || (item.display_name ? item.display_name.split(',')[0] : cleanQ);
+        const city = addr.city || addr.town || addr.village || addr.suburb || addr.state_district || addr.state || '';
         const country = addr.country || '';
-        const road = [addr.road, addr.suburb, addr.city].filter(Boolean).join(', ');
+        const road = [addr.road, addr.suburb, addr.city || addr.town].filter(Boolean).join(', ');
         return {
           name,
           city,
           country,
-          address: road || item.display_name,
+          address: road || item.display_name || '',
           lat: parseFloat(item.lat),
           lng: parseFloat(item.lon),
           category: detectCategoryFromOsm(item)
         };
       }).filter(item => item.name && !isNaN(item.lat) && !isNaN(item.lng));
+      if (mapped.length > 0) return mapped;
     }
   } catch (e) {
-    return [];
+    // Fall back to saved local places if offline
   }
 
-  return [];
+  // 3. Offline fallback: match existing saved places
+  const qLower = cleanQ.toLowerCase();
+  return (state.places || [])
+    .filter(p => (p.name && p.name.toLowerCase().includes(qLower)) || (p.city && p.city.toLowerCase().includes(qLower)))
+    .slice(0, 5)
+    .map(p => ({
+      name: p.name,
+      city: p.city || '',
+      country: p.country || 'India',
+      address: p.address || '',
+      lat: p.lat,
+      lng: p.lng,
+      category: normalizeCategory(p.category)
+    }));
+}
+
+function attachSearchRowSelectHandler(rowEl, onSelect) {
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let lastHandledAt = 0;
+
+  function triggerOnce() {
+    const now = Date.now();
+    if (now - lastHandledAt < 350) return;
+    lastHandledAt = now;
+    const searchInp = document.getElementById('modalPlaceSearchInput');
+    if (searchInp && document.activeElement === searchInp) {
+      searchInp.blur();
+    }
+    onSelect();
+  }
+
+  rowEl.addEventListener('touchstart', (e) => {
+    const t = e.touches && e.touches[0];
+    if (t) {
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    }
+  }, { passive: true });
+
+  rowEl.addEventListener('touchend', (e) => {
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - touchStartX) < 10 && Math.abs(t.clientY - touchStartY) < 10) {
+      e.preventDefault();
+      triggerOnce();
+    }
+  });
+
+  rowEl.addEventListener('mousedown', (e) => {
+    // Prevent input blur before click on desktop so dropdown never shifts away
+    e.preventDefault();
+  });
+
+  rowEl.addEventListener('click', () => triggerOnce());
+  rowEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      triggerOnce();
+    }
+  });
 }
 
 function renderPlaceSearchResults(results, query) {
@@ -2745,6 +2951,7 @@ function renderPlaceSearchResults(results, query) {
       row.className = 'search-result-item';
       row.tabIndex = 0;
       const icon = getCategoryIconName(item.category);
+      const catLabel = item.category && CATEGORIES[item.category] ? CATEGORIES[item.category].label : item.category;
       const detail = [item.address, item.city, item.country].filter(Boolean).join(' • ');
 
       row.innerHTML = `
@@ -2755,16 +2962,10 @@ function renderPlaceSearchResults(results, query) {
           <span class="search-item-title">${escapeHtml(item.name)}</span>
           <span class="search-item-desc">${escapeHtml(detail)}</span>
         </div>
-        ${item.category ? `<span class="search-item-badge">${escapeHtml(item.category)}</span>` : ''}
+        ${catLabel ? `<span class="search-item-badge">${escapeHtml(catLabel)}</span>` : ''}
       `;
 
-      row.addEventListener('click', () => selectSearchResult(item));
-      row.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectSearchResult(item);
-        }
-      });
+      attachSearchRowSelectHandler(row, () => selectSearchResult(item));
       container.appendChild(row);
     });
   } else {
@@ -2792,13 +2993,7 @@ function renderPlaceSearchResults(results, query) {
     </div>
     <span class="search-item-badge custom-badge">Custom</span>
   `;
-  customRow.addEventListener('click', () => selectCustomPlaceFallback(query));
-  customRow.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      selectCustomPlaceFallback(query);
-    }
-  });
+  attachSearchRowSelectHandler(customRow, () => selectCustomPlaceFallback(query));
   container.appendChild(customRow);
 
   container.classList.remove('hidden');
@@ -2824,7 +3019,7 @@ function selectSearchResult(item) {
   if (addressInput && item.address) { addressInput.value = item.address; addressInput.dataset.autofilled = 'true'; }
   if (latInput && item.lat) latInput.value = item.lat;
   if (lngInput && item.lng) lngInput.value = item.lng;
-  if (catInput && item.category) catInput.value = item.category;
+  if (catInput && item.category) catInput.value = normalizeCategory(item.category);
 
   // Auto-generate Google Maps link for the selected place
   const mapUrlInput = document.getElementById('formMapUrl');
@@ -3441,11 +3636,13 @@ function openPlaceModal(place = null) {
   if (formBody) formBody.scrollTop = 0;
   onModalOpen();
 
-  // Set focus to the first entry: Google Maps Link!
-  setTimeout(() => {
-    const mapInput = document.getElementById('formMapUrl');
-    if (mapInput) mapInput.focus();
-  }, 100);
+  // On desktop, set focus to the Google Maps Link input; on mobile, avoid popping up the URL keyboard or stealing focus from search
+  if (!window.matchMedia('(max-width: 768px)').matches) {
+    setTimeout(() => {
+      const mapInput = document.getElementById('formMapUrl');
+      if (mapInput) mapInput.focus();
+    }, 100);
+  }
 }
 
 function closePlaceModal() {
