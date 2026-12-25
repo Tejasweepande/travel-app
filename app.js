@@ -563,7 +563,7 @@ function updateSyncUI() {
 // ========================================================
 // SUPABASE REAL-TIME AUTO-SYNC & GOOGLE OWNER AUTH
 // ========================================================
-async function handleAuthButtonClick() {
+async function handleAuthButtonClick(intent = 'signin') {
   if (!supabaseClient) {
     showToast('Cloud connection not ready yet. Please try again.');
     return;
@@ -580,6 +580,9 @@ async function handleAuthButtonClick() {
     showToast('Signed out — view-only mode enabled');
     return;
   }
+  try {
+    sessionStorage.setItem('tp_auth_intent', intent === 'create' ? 'create' : 'signin');
+  } catch (e) {}
   const redirectTo = window.location.origin + window.location.pathname + window.location.search;
   const { error } = await supabaseClient.auth.signInWithOAuth({
     provider: 'google',
@@ -624,9 +627,21 @@ function openProfileOnboardingModal() {
   if (errEl) errEl.classList.add('hidden');
   if (emailEl) emailEl.textContent = currentAuthUser?.email || 'this Google account';
 
-  // Always start on the confirmation step so new users explicitly opt in
-  if (confirmStep) confirmStep.classList.remove('hidden');
-  if (form) form.classList.add('hidden');
+  let authIntent = 'signin';
+  try {
+    authIntent = sessionStorage.getItem('tp_auth_intent') || 'signin';
+    sessionStorage.removeItem('tp_auth_intent');
+  } catch (e) {}
+
+  // If user clicked "+ Create yours", skip "No account found" and open the form directly.
+  // If user clicked "Sign in", show the confirmation step first.
+  if (authIntent === 'create') {
+    if (confirmStep) confirmStep.classList.add('hidden');
+    if (form) form.classList.remove('hidden');
+  } else {
+    if (confirmStep) confirmStep.classList.remove('hidden');
+    if (form) form.classList.add('hidden');
+  }
 
   const startCreateBtn = document.getElementById('onboardingStartCreateBtn');
   if (startCreateBtn && !startCreateBtn.dataset.bound) {
@@ -658,10 +673,7 @@ function openProfileOnboardingModal() {
   const backToConfirmBtn = document.getElementById('onboardingBackToConfirmBtn');
   if (backToConfirmBtn && !backToConfirmBtn.dataset.bound) {
     backToConfirmBtn.dataset.bound = 'true';
-    backToConfirmBtn.addEventListener('click', () => {
-      if (form) form.classList.add('hidden');
-      if (confirmStep) confirmStep.classList.remove('hidden');
-    });
+    backToConfirmBtn.addEventListener('click', signOutAndDismiss);
   }
 
   const metaName = (currentAuthUser?.user_metadata?.full_name || currentAuthUser?.user_metadata?.name || '').split(' ')[0] || '';
@@ -840,12 +852,12 @@ async function initSupabaseSyncAndAuth() {
   const authBtn = document.getElementById('authAccountBtn');
   if (authBtn && !authBtn.dataset.bound) {
     authBtn.dataset.bound = 'true';
-    authBtn.addEventListener('click', handleAuthButtonClick);
+    authBtn.addEventListener('click', () => handleAuthButtonClick('signin'));
   }
   const createYoursBtn = document.getElementById('createYoursBtn');
   if (createYoursBtn && !createYoursBtn.dataset.bound) {
     createYoursBtn.dataset.bound = 'true';
-    createYoursBtn.addEventListener('click', handleAuthButtonClick);
+    createYoursBtn.addEventListener('click', () => handleAuthButtonClick('create'));
   }
 
   if (!window.supabase || !window.supabase.createClient) {
