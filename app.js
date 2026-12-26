@@ -573,13 +573,32 @@ function openSignOutModal() {
   if (confirmBtn && !confirmBtn.dataset.bound) {
     confirmBtn.dataset.bound = 'true';
     confirmBtn.addEventListener('click', async () => {
+      confirmBtn.disabled = true;
       modal.classList.add('hidden');
-      if (supabaseClient) {
-        await supabaseClient.auth.signOut();
+      try {
+        if (supabaseClient) {
+          // Local sign-out clears the session immediately without hanging on network
+          await supabaseClient.auth.signOut({ scope: 'local' });
+        }
+      } catch (e) {
+        console.warn('Sign out fallback:', e);
       }
+      // Guarantee no stale Supabase auth token survives refresh
+      try {
+        Object.keys(localStorage).forEach(k => {
+          if (k.startsWith('sb-') && k.includes('auth-token')) {
+            localStorage.removeItem(k);
+          }
+        });
+      } catch (e) {}
       currentAuthUser = null;
       myProfile = null;
+      pendingSuggestions = [];
+      state.isReadOnly = true;
       applyAccessModeUI();
+      updateMagicImportBanner();
+      renderApp();
+      confirmBtn.disabled = false;
       showToast('Signed out');
     });
   }
@@ -1625,7 +1644,7 @@ async function initSupabaseSyncAndAuth() {
   // 3. Load live shared places immediately for everyone (owner & view-only visitors)
   await fetchPlacesFromSupabase(true);
 
-  // 4. Subscribe to real-time updates (any add/edit/delete reflects instantly on all devices)
+  // 4. Subscribe to real-time updates (any add/edit/delete or new suggestion reflects instantly)
   if (supabaseRealtimeChannel) {
     supabaseClient.removeChannel(supabaseRealtimeChannel);
   }
@@ -1634,12 +1653,16 @@ async function initSupabaseSyncAndAuth() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'places' }, () => {
       fetchPlacesFromSupabase(true);
     })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pending_suggestions' }, () => {
+      if (!state.isReadOnly && currentAuthUser) loadPendingSuggestions();
+    })
     .subscribe();
 
   // 5. Refresh automatically when returning to the app on mobile or coming back online
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       fetchPlacesFromSupabase(true);
+      if (!state.isReadOnly && currentAuthUser) loadPendingSuggestions();
     }
   });
   window.addEventListener('online', () => {
