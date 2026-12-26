@@ -1,5 +1,5 @@
 // TravelPins Service Worker for PWA Offline Caching & Instant Native Launch
-const CACHE_NAME = 'travelpins-v25';
+const CACHE_NAME = 'travelpins-v26';
 const CORE_ASSETS = [
   './',
   './index.html',

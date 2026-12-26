@@ -1218,19 +1218,37 @@ function showMagicImportListView() {
 
 async function ensureImportWebhookUrl() {
   const inp = document.getElementById('importWebhookUrlInput');
-  if (!inp || !supabaseClient || !currentAuthUser) return;
+  if (!inp || !supabaseClient) return;
   try {
-    let { data: tokRow } = await supabaseClient
+    let uid = currentAuthUser?.id || null;
+    if (!uid) {
+      const { data: sd } = await supabaseClient.auth.getSession();
+      uid = sd?.session?.user?.id || null;
+    }
+    if (!uid) {
+      inp.value = 'Sign in to view your webhook URL';
+      return;
+    }
+    inp.value = 'Loading...';
+    let { data: tokRow, error: selErr } = await supabaseClient
       .from('import_tokens')
       .select('token')
-      .eq('user_id', currentAuthUser.id)
+      .eq('user_id', uid)
       .maybeSingle();
+    if (selErr) {
+      inp.value = 'Error: ' + selErr.message;
+      return;
+    }
     if (!tokRow?.token) {
-      const { data: inserted } = await supabaseClient
+      const { data: inserted, error: insErr } = await supabaseClient
         .from('import_tokens')
-        .insert({ user_id: currentAuthUser.id })
+        .insert({ user_id: uid })
         .select('token')
         .single();
+      if (insErr) {
+        inp.value = 'Error: ' + insErr.message;
+        return;
+      }
       tokRow = inserted;
     }
     if (tokRow?.token) {
@@ -1239,7 +1257,7 @@ async function ensureImportWebhookUrl() {
       inp.value = 'Could not load webhook URL';
     }
   } catch (e) {
-    inp.value = 'Could not load webhook URL';
+    inp.value = 'Error: ' + (e?.message || 'Could not load webhook URL');
   }
 }
 
@@ -1250,8 +1268,10 @@ async function openMagicImportEmailView() {
   if (statusEl) statusEl.classList.add('hidden');
   if (listView) listView.classList.add('hidden');
   if (emailView) emailView.classList.remove('hidden');
-  if (window.lucide) lucide.createIcons();
-  await ensureImportWebhookUrl();
+  ensureImportWebhookUrl();
+  if (window.lucide) {
+    try { lucide.createIcons(); } catch (e) {}
+  }
 }
 
 async function handleParsePastedReceipt() {

@@ -3315,6 +3315,26 @@
       padding: 0.8rem 0.85rem;
       background-color: #fcfefe;
     }
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      padding: 0.5rem 0.9rem;
+      border-radius: 9999px;
+      border: 1px solid var(--stone-200);
+      background-color: #ffffff;
+      color: var(--stone-700);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .btn-secondary:hover {
+      background-color: var(--stone-50);
+      border-color: var(--brand-600);
+      color: var(--brand-700);
+    }
     .magic-import-code-box {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.68rem;
