@@ -1188,7 +1188,7 @@ function renderMagicImportList() {
           </div>
           <span class="magic-import-cat-pill ${isFood ? 'is-food' : ''}">${escapeHtml(s.category || 'Hotel')}</span>
         </div>
-        <div class="magic-import-source-badge">📅 ${escapeHtml(s.source_label || 'From Google Calendar')}</div>
+        <div class="magic-import-source-badge">${s.source === 'calendar' ? '📅' : '✉️'} ${escapeHtml(s.source_label || 'From Google Calendar')}</div>
         <div class="magic-import-card-actions">
           <button type="button" class="btn-primary magic-add-btn" data-id="${escapeHtml(s.id)}" style="flex: 1; justify-content: center; padding: 0.52rem 0.9rem; font-size: 0.8rem;">
             Add to TravelPins
@@ -1209,9 +1209,114 @@ function renderMagicImportList() {
   });
 }
 
+function showMagicImportListView() {
+  const listView = document.getElementById('magicImportListView');
+  const emailView = document.getElementById('magicImportEmailView');
+  if (listView) listView.classList.remove('hidden');
+  if (emailView) emailView.classList.add('hidden');
+}
+
+async function ensureImportWebhookUrl() {
+  const inp = document.getElementById('importWebhookUrlInput');
+  if (!inp || !supabaseClient || !currentAuthUser) return;
+  try {
+    let { data: tokRow } = await supabaseClient
+      .from('import_tokens')
+      .select('token')
+      .eq('user_id', currentAuthUser.id)
+      .maybeSingle();
+    if (!tokRow?.token) {
+      const { data: inserted } = await supabaseClient
+        .from('import_tokens')
+        .insert({ user_id: currentAuthUser.id })
+        .select('token')
+        .single();
+      tokRow = inserted;
+    }
+    if (tokRow?.token) {
+      inp.value = `${SUPABASE_URL}/functions/v1/ingest-email?token=${tokRow.token}`;
+    } else {
+      inp.value = 'Could not load webhook URL';
+    }
+  } catch (e) {
+    inp.value = 'Could not load webhook URL';
+  }
+}
+
+async function openMagicImportEmailView() {
+  const listView = document.getElementById('magicImportListView');
+  const emailView = document.getElementById('magicImportEmailView');
+  const statusEl = document.getElementById('receiptPasteStatus');
+  if (statusEl) statusEl.classList.add('hidden');
+  if (listView) listView.classList.add('hidden');
+  if (emailView) emailView.classList.remove('hidden');
+  if (window.lucide) lucide.createIcons();
+  await ensureImportWebhookUrl();
+}
+
+async function handleParsePastedReceipt() {
+  const textarea = document.getElementById('receiptPasteInput');
+  const statusEl = document.getElementById('receiptPasteStatus');
+  const btn = document.getElementById('parseReceiptBtn');
+  const text = (textarea?.value || '').trim();
+  if (!text) {
+    if (statusEl) {
+      statusEl.textContent = 'Please paste a booking confirmation or receipt first.';
+      statusEl.style.color = '#dc2626';
+      statusEl.classList.remove('hidden');
+    }
+    return;
+  }
+  if (!supabaseClient) return;
+  const { data: sessionData } = await supabaseClient.auth.getSession();
+  const jwt = sessionData?.session?.access_token;
+  if (!jwt) {
+    showToast('Please sign in first.');
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  if (statusEl) {
+    statusEl.textContent = 'Detecting place details...';
+    statusEl.style.color = 'var(--stone-500)';
+    statusEl.classList.remove('hidden');
+  }
+  try {
+    const res = await fetch(`${SUPABASE_URL}/functions/v1/ingest-email`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${jwt}`
+      },
+      body: JSON.stringify({ subject: '', text, is_paste: true })
+    });
+    const out = await res.json();
+    if (!res.ok || out.ignored) {
+      if (statusEl) {
+        statusEl.textContent = out.error || 'Could not find a place name. Try including the full booking text.';
+        statusEl.style.color = '#dc2626';
+      }
+      return;
+    }
+    if (textarea) textarea.value = '';
+    if (statusEl) statusEl.classList.add('hidden');
+    await loadPendingSuggestions();
+    showMagicImportListView();
+    showToast(`Detected "${out.suggestion?.name || 'place'}" — ready to review!`);
+  } catch (e) {
+    if (statusEl) {
+      statusEl.textContent = 'Network error — please try again.';
+      statusEl.style.color = '#dc2626';
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 function openMagicImportModal() {
   const modal = document.getElementById('magicImportModal');
   if (!modal) return;
+  showMagicImportListView();
   renderMagicImportList();
   modal.classList.remove('hidden');
   if (window.lucide) lucide.createIcons();
@@ -1344,6 +1449,61 @@ function initMagicImportUI() {
     calBtn.addEventListener('click', () => {
       if (isCalendarConnected()) syncGoogleCalendarEvents();
       else connectGoogleCalendar();
+    });
+  }
+  const openEmailBtn = document.getElementById('openEmailImportSetupBtn');
+  if (openEmailBtn && !openEmailBtn.dataset.bound) {
+    openEmailBtn.dataset.bound = 'true';
+    openEmailBtn.addEventListener('click', openMagicImportEmailView);
+  }
+  const backBtn = document.getElementById('backToMagicImportListBtn');
+  if (backBtn && !backBtn.dataset.bound) {
+    backBtn.dataset.bound = 'true';
+    backBtn.addEventListener('click', showMagicImportListView);
+  }
+  const closeEmailBtn = document.getElementById('closeMagicImportEmailBtn');
+  if (closeEmailBtn && !closeEmailBtn.dataset.bound) {
+    closeEmailBtn.dataset.bound = 'true';
+    closeEmailBtn.addEventListener('click', closeMagicImportModal);
+  }
+  const parseBtn = document.getElementById('parseReceiptBtn');
+  if (parseBtn && !parseBtn.dataset.bound) {
+    parseBtn.dataset.bound = 'true';
+    parseBtn.addEventListener('click', handleParsePastedReceipt);
+  }
+  const copyFilterBtn = document.getElementById('copyGmailFilterBtn');
+  if (copyFilterBtn && !copyFilterBtn.dataset.bound) {
+    copyFilterBtn.dataset.bound = 'true';
+    copyFilterBtn.addEventListener('click', async () => {
+      const txt = document.getElementById('gmailFilterPreview')?.textContent?.trim() || '';
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('Gmail filter copied!');
+      } catch (e) {
+        showToast('Select and copy the filter text manually.');
+      }
+    });
+  }
+  const copyWebhookBtn = document.getElementById('copyWebhookUrlBtn');
+  if (copyWebhookBtn && !copyWebhookBtn.dataset.bound) {
+    copyWebhookBtn.dataset.bound = 'true';
+    copyWebhookBtn.addEventListener('click', async () => {
+      const txt = document.getElementById('importWebhookUrlInput')?.value || '';
+      if (!txt || txt === 'Loading...') return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('Webhook URL copied!');
+      } catch (e) {
+        showToast('Select and copy the URL manually.');
+      }
+    });
+  }
+  const fromAddBtn = document.getElementById('openMagicImportFromAddBtn');
+  if (fromAddBtn && !fromAddBtn.dataset.bound) {
+    fromAddBtn.dataset.bound = 'true';
+    fromAddBtn.addEventListener('click', () => {
+      closePlaceModal();
+      openMagicImportModal();
     });
   }
 }
@@ -4397,6 +4557,8 @@ function openPlaceModal(place = null) {
   const todayStr = new Date().toISOString().split('T')[0];
 
   form.reset();
+  const importHint = document.getElementById('placeModalImportHint');
+  if (importHint) importHint.classList.toggle('hidden', Boolean(place));
   const indicator = document.getElementById('mapAutofillIndicator');
   if (indicator) indicator.classList.add('hidden');
 

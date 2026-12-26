@@ -3157,6 +3157,38 @@
       text-decoration: underline;
       text-underline-offset: 2px;
     }
+    .magic-import-inline-hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      padding: 0.52rem 0.75rem;
+      border-radius: 0.65rem;
+      background-color: var(--brand-50);
+      border: 1px solid var(--brand-200);
+      font-size: 0.74rem;
+      color: var(--stone-700);
+    }
+    .magic-import-section-box {
+      border: 1px solid var(--stone-200);
+      border-radius: 0.85rem;
+      padding: 0.8rem 0.85rem;
+      background-color: #fcfefe;
+    }
+    .magic-import-code-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.68rem;
+      line-height: 1.45;
+      color: var(--stone-700);
+      background-color: var(--stone-100);
+      border: 1px solid var(--stone-200);
+      border-radius: 0.55rem;
+      padding: 0.5rem 0.6rem;
+      word-break: break-word;
+      max-height: 5.5rem;
+      overflow-y: auto;
+    }
     .auth-header-btn-mobile-only {
       display: none;
     }
@@ -4661,6 +4693,10 @@
 
         <!-- Scrollable Modal Body (Only this in-between data scrolls) -->
         <div class="modal-form-body">
+          <div id="placeModalImportHint" class="magic-import-inline-hint">
+            <span>Have a booking email or Calendar trip?</span>
+            <button type="button" id="openMagicImportFromAddBtn" class="magic-import-link-btn">Import automatically →</button>
+          </div>
           <input type="hidden" id="placeId">
           <input type="hidden" id="formLat">
           <input type="hidden" id="formLng">
@@ -5401,7 +5437,8 @@
   <!-- MAGIC IMPORT REVIEW MODAL (Owner-Only) -->
   <div id="magicImportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Ready to add to TravelPins">
     <div class="modal-dialog" style="max-width: 30rem;">
-      <div class="modal-form">
+      <!-- View 1: Pending suggestions list -->
+      <div id="magicImportListView" class="modal-form">
         <div class="modal-header">
           <div>
             <h3 class="modal-title">Ready to add to TravelPins</h3>
@@ -5421,11 +5458,68 @@
             <button type="button" id="magicImportCalendarBtn" class="magic-import-link-btn">Connect</button>
           </div>
           <div class="magic-import-conn-row">
-            <span style="display: inline-flex; align-items: center; gap: 0.4rem; color: var(--stone-500);">
-              <span style="background-color: var(--stone-300); width: 7px; height: 7px; border-radius: 50%; display: inline-block;"></span>
-              Email Auto-Import
+            <span style="display: inline-flex; align-items: center; gap: 0.4rem;">
+              <span id="emailStatusDot" style="background-color: #10b981; width: 7px; height: 7px; border-radius: 50%; display: inline-block;"></span>
+              Email &amp; Receipt Import
             </span>
-            <span style="font-size: 0.72rem; color: var(--stone-400); font-weight: 600;">Coming in Phase B</span>
+            <button type="button" id="openEmailImportSetupBtn" class="magic-import-link-btn">Paste / Set up</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- View 2: Instant Receipt Paste + Gmail Auto-Forward Setup -->
+      <div id="magicImportEmailView" class="modal-form hidden">
+        <div class="modal-header">
+          <div style="display: flex; align-items: center; gap: 0.55rem;">
+            <button type="button" id="backToMagicImportListBtn" class="modal-close-btn" aria-label="Back">
+              <i data-lucide="arrow-left" style="width: 18px; height: 18px;"></i>
+            </button>
+            <div>
+              <h3 class="modal-title">Email &amp; Receipt Import</h3>
+              <p style="font-size: 0.75rem; color: var(--stone-500); margin-top: 1px;">Swiggy Dineout, Zomato, Airbnb, MMT, Klook &amp; more</p>
+            </div>
+          </div>
+          <button type="button" id="closeMagicImportEmailBtn" class="modal-close-btn" aria-label="Close">
+            <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+          </button>
+        </div>
+        <div class="modal-form-body" style="gap: 0.9rem; max-height: 62vh; overflow-y: auto;">
+          <!-- Instant Paste Receipt Box -->
+          <div class="magic-import-section-box">
+            <label class="form-label" for="receiptPasteInput" style="margin-bottom: 0.3rem; display: block;">
+              Instant import — paste any booking or bill text
+            </label>
+            <textarea id="receiptPasteInput" class="form-input" rows="4" placeholder="Paste your Swiggy Dineout, Zomato, Airbnb, or MakeMyTrip confirmation email or SMS here..." style="resize: vertical; font-size: 0.8rem; line-height: 1.45;"></textarea>
+            <p id="receiptPasteStatus" class="hidden" style="font-size: 0.75rem; margin-top: 0.35rem; font-weight: 600;"></p>
+            <button type="button" id="parseReceiptBtn" class="btn-primary" style="width: 100%; justify-content: center; margin-top: 0.6rem; padding: 0.58rem 1rem; font-size: 0.82rem;">
+              Detect &amp; add to queue
+            </button>
+          </div>
+
+          <!-- 1-Time Zero-Spam Gmail Filter Setup -->
+          <div class="magic-import-section-box">
+            <div style="font-size: 0.8rem; font-weight: 700; color: var(--stone-900); margin-bottom: 0.25rem;">
+              Automatic Gmail filter (blocks promo spam)
+            </div>
+            <p style="font-size: 0.72rem; color: var(--stone-500); line-height: 1.45; margin-bottom: 0.5rem;">
+              Copy this search filter into Gmail → <strong>Show search options → Create filter</strong> so only real receipts and bookings are forwarded:
+            </p>
+            <div id="gmailFilterPreview" class="magic-import-code-box">from:(airbnb.com OR makemytrip.com OR booking.com OR goibibo.com OR agoda.com OR zostel.com OR swiggy.in OR zomato.com OR eazydiner.com OR klook.com OR bookmyshow.com) ("booking confirmed" OR "reservation confirmed" OR "table reserved" OR "dineout" OR "bill paid" OR "receipt" OR "invoice" OR "check-out" OR "itinerary" OR "e-ticket") -("off" OR "coupon" OR "cashback" OR "flash sale")</div>
+            <button type="button" id="copyGmailFilterBtn" class="btn-secondary" style="width: 100%; justify-content: center; margin-top: 0.45rem; font-size: 0.76rem; padding: 0.45rem 0.75rem;">
+              Copy Gmail filter
+            </button>
+
+            <div style="margin-top: 0.75rem;">
+              <div style="font-size: 0.74rem; font-weight: 700; color: var(--stone-800); margin-bottom: 0.25rem;">
+                Your private webhook URL <span style="font-weight: 500; color: var(--stone-400);">(for Cloudflare / Resend / Make.com)</span>
+              </div>
+              <div style="display: flex; gap: 0.4rem;">
+                <input type="text" id="importWebhookUrlInput" class="form-input" readonly value="Loading..." style="font-size: 0.71rem; padding: 0.42rem 0.6rem; color: var(--stone-600); background: #f8fbfb;">
+                <button type="button" id="copyWebhookUrlBtn" class="btn-secondary" style="font-size: 0.75rem; padding: 0.42rem 0.75rem; white-space: nowrap;">
+                  Copy
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>

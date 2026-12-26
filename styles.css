@@ -3296,6 +3296,38 @@
       text-decoration: underline;
       text-underline-offset: 2px;
     }
+    .magic-import-inline-hint {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      padding: 0.52rem 0.75rem;
+      border-radius: 0.65rem;
+      background-color: var(--brand-50);
+      border: 1px solid var(--brand-200);
+      font-size: 0.74rem;
+      color: var(--stone-700);
+    }
+    .magic-import-section-box {
+      border: 1px solid var(--stone-200);
+      border-radius: 0.85rem;
+      padding: 0.8rem 0.85rem;
+      background-color: #fcfefe;
+    }
+    .magic-import-code-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.68rem;
+      line-height: 1.45;
+      color: var(--stone-700);
+      background-color: var(--stone-100);
+      border: 1px solid var(--stone-200);
+      border-radius: 0.55rem;
+      padding: 0.5rem 0.6rem;
+      word-break: break-word;
+      max-height: 5.5rem;
+      overflow-y: auto;
+    }
 
     .mobile-floating-create-btn {
       display: none !important;
